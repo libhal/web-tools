@@ -88,6 +88,55 @@ async function handleReceivedData(data) {
   }
 }
 
+// CanOpener firmware follows the host's rate: 115,200 or 2,000,000 baud.
+// Older firmware only runs at 115,200 baud.
+const FAST_BAUD_RATE = 2000000;
+const LEGACY_BAUD_RATE = 115200;
+
+/**
+ * Send carriage returns to end any partial command, then `V`, and wait for
+ * the version, `V` and four hex digits.
+ *
+ * @param timeout_ms - how long to wait for the version
+ * @returns whether the device answered
+ */
+async function deviceAnswersVersion(timeout_ms) {
+  let received = "";
+  serialDevice.onDataCallback = (data) => {
+    received += data;
+  };
+  try {
+    console.log(`sending carriage returns and V at ${serialDevice.baudRate}`);
+    await serialDevice.write("\r\r\r\rV\r");
+    const deadline = Date.now() + timeout_ms;
+    while (Date.now() < deadline) {
+      if (/V[0-9A-Fa-f]{4}/.test(received)) {
+        return true;
+      }
+      await sleep(5);
+    }
+    return false;
+  } finally {
+    serialDevice.onDataCallback = handleReceivedData;
+  }
+}
+
+/**
+ * With "Auto" selected, fall back to 115,200 baud if the device doesn't
+ * answer at 2,000,000 baud: its firmware is older than the fast rate.
+ */
+async function connectAtWorkingBaudRate() {
+  const auto = document.querySelector("#baudrate").value === "auto";
+  if (await deviceAnswersVersion(200) || !auto) {
+    return;
+  }
+  console.log(`no answer at ${FAST_BAUD_RATE}, trying ${LEGACY_BAUD_RATE}`);
+  await serialDevice.changeBaudRate(LEGACY_BAUD_RATE);
+  if (!(await deviceAnswersVersion(200))) {
+    console.error("The device didn't answer V at either baud rate");
+  }
+}
+
 async function sendCanMessage() {
   if (!serialDevice.isConnected()) {
     return;
@@ -189,8 +238,17 @@ function updateProgressBar(percentage) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // "Auto" tries CanOpener firmware's fast rate first, and falls back to
+  // the rate older firmware uses (see connectAtWorkingBaudRate()).
   serialDevice.setBaudRateSourceCallback(() => {
-    return document.querySelector("#baudrate").value;
+    const selected = document.querySelector("#baudrate").value;
+    if (selected === "auto") {
+      return FAST_BAUD_RATE;
+    }
+    if (selected === "custom") {
+      return parseInt(document.querySelector("#baudrate-input").value);
+    }
+    return parseInt(selected);
   });
 
   serialDevice.onConnect(async () => {
@@ -226,13 +284,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       await sleep(200);
 
-      console.log("sending 4 carriage returns");
-      await serialDevice.write("\r\r\r\r");
-      await sleep(50);
-
-      console.log("sending V");
-      await serialDevice.write("V\r");
-      await sleep(50);
+      await connectAtWorkingBaudRate();
 
       let can_bit_rate = document.querySelector("#can-bitrate").value;
       console.log(`sending ${can_bit_rate}`);
