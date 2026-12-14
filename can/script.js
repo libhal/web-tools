@@ -88,8 +88,8 @@ async function handleReceivedData(data) {
   }
 }
 
-// CanOpener firmware follows the host's rate: 115,200 or 2,000,000 baud.
-// Older firmware only runs at 115,200 baud.
+// CanOpener firmware runs at 2,000,000 baud. Older firmware runs at 115,200
+// baud.
 const FAST_BAUD_RATE = 2000000;
 const LEGACY_BAUD_RATE = 115200;
 
