@@ -87,6 +87,12 @@
           </div>
           <input id="baudrate-input" class="form-control" type="text" placeholder="Custom Baud"
             style="margin-right: 5px; width: 16ch" hidden />
+          <div class="input-group" style="width: auto; flex-wrap: nowrap; margin-right: 5px">
+            <label class="input-group-text" for="mute-beep">mute beep</label>
+            <div class="input-group-text">
+              <input class="form-check-input mt-0" type="checkbox" id="mute-beep" />
+            </div>
+          </div>
           <button type="button" class="btn btn-success" id="connect-btn">
             Connect
           </button>
@@ -150,6 +156,18 @@
             align-items: center;
           ">
         <span>To be filled out later</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shown when the device answers a command with a bell -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast text-bg-danger" role="alert" aria-live="assertive" aria-atomic="true"
+      data-bs-animation="false" id="refused-command-toast">
+      <div class="d-flex">
+        <div class="toast-body">CanOpener refused a command.</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"
+          aria-label="Close"></button>
       </div>
     </div>
   </div>

@@ -14,6 +14,48 @@ const serial_can_standard_message_regex =
 const serial_can_extended_message_regex =
   /([RT])([0-9A-Fa-f]{8})([0-8])(([0-9A-Fa-f]{2}){0,8})/i;
 let can_message_buffer = "";
+// True while the connect sequence sends its setup commands
+let connecting = false;
+let audio_context = null;
+let last_bell_time = -Infinity;
+
+/**
+ * Play a short beep. Does nothing if "mute beep" is checked, or if the user
+ * hasn't interacted with the page yet: browsers block sound until then.
+ */
+function beep() {
+  const muted = document.querySelector("#mute-beep").checked;
+  if (muted || !navigator.userActivation.hasBeenActive) {
+    return;
+  }
+  audio_context ??= new AudioContext();
+  const tone = audio_context.createOscillator();
+  const volume = audio_context.createGain();
+  tone.frequency.value = 880;
+  volume.gain.value = 0.1;
+  tone.connect(volume).connect(audio_context.destination);
+  tone.start();
+  tone.stop(audio_context.currentTime + 0.15);
+}
+
+/**
+ * Tell the user that the device answered a command with a bell, with a beep
+ * and a message, at most twice a second.
+ *
+ * Bells during the connect sequence are only logged. A device that was
+ * already open refuses the bit rate and `O` commands, which isn't the user's
+ * mistake.
+ */
+function handleBell() {
+  console.error("Serial Can responded with an error response!");
+  const now = performance.now();
+  if (connecting || now - last_bell_time < 500) {
+    return;
+  }
+  last_bell_time = now;
+  beep();
+  bootstrap.Toast.getOrCreateInstance("#refused-command-toast").show();
+}
 
 function updateTable(command) {
   let match;
@@ -83,7 +125,7 @@ async function handleReceivedData(data) {
     const terminator = can_message_buffer[end_of_line];
     can_message_buffer = can_message_buffer.substring(end_of_line + 1);
     if (terminator === "\x07") {
-      console.error("Serial Can responded with an error response!");
+      handleBell();
     } else if (/^[tTrR]/.test(line)) {
       updateTable({ data: line, outgoing: false });
     }
@@ -197,6 +239,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   serialDevice.onConnect(async () => {
+    connecting = true;
     try {
       serialDevice.error = null;
       const close_button = document.querySelector("#close-programming-modal");
@@ -258,6 +301,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       console.error(error);
       await serialDevice.disconnect();
+    } finally {
+      connecting = false;
     }
   });
 
@@ -383,4 +428,11 @@ document.addEventListener("DOMContentLoaded", () => {
         await serialDevice.disconnect();
       }
     });
+
+  // Last, since localStorage throws when the browser blocks site data
+  const mute_beep = document.querySelector("#mute-beep");
+  mute_beep.checked = localStorage.getItem("can-mute-beep") === "true";
+  mute_beep.addEventListener("change", () => {
+    localStorage.setItem("can-mute-beep", mute_beep.checked);
+  });
 });
