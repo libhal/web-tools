@@ -20,7 +20,7 @@ let audio_context = null;
 let last_bell_time = -Infinity;
 
 /**
- * Play a short beep. Does nothing if "mute beep" is checked, or if the user
+ * Play a short beep. Does nothing if "mute" is checked, or if the user
  * hasn't interacted with the page yet: browsers block sound until then.
  */
 function beep() {
