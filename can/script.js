@@ -67,24 +67,27 @@ function updateTable(command) {
 
 // [DEV NOTE]: Execute this function directly in the chrome console to test
 // receiving data without needing to connect a device.
+//
+// The device ends each reply with `\r`, or answers a command with a bell
+// (`\x07`) alone when it fails. A read can hold several replies, or part of
+// one: what follows the last terminator waits for the next read. Only frame
+// lines (`t`, `T`, `r`, `R`) go in the table. Other replies, such as `\r`
+// alone, `V0001`, or a CANUSB's `z` for a sent frame, are skipped.
 async function handleReceivedData(data) {
   console.log(data);
 
-  if (data.includes("\x07")) {
-    console.error("Serial Can responded with an error response!");
-    can_message_buffer = "";
-    return;
-  }
-
   can_message_buffer += data;
-  let end_of_command = can_message_buffer.indexOf("\r");
-
-  // Keep parsing out data until the message buffer is empty
-  while (end_of_command != -1) {
-    let current_command = can_message_buffer.substring(0, end_of_command + 1);
-    can_message_buffer = can_message_buffer.substring(end_of_command + 2);
-    updateTable({ data: current_command, outgoing: false });
-    end_of_command = can_message_buffer.indexOf("\r");
+  let end_of_line = can_message_buffer.search(/[\r\x07]/);
+  while (end_of_line != -1) {
+    const line = can_message_buffer.substring(0, end_of_line);
+    const terminator = can_message_buffer[end_of_line];
+    can_message_buffer = can_message_buffer.substring(end_of_line + 1);
+    if (terminator === "\x07") {
+      console.error("Serial Can responded with an error response!");
+    } else if (/^[tTrR]/.test(line)) {
+      updateTable({ data: line, outgoing: false });
+    }
+    end_of_line = can_message_buffer.search(/[\r\x07]/);
   }
 }
 
