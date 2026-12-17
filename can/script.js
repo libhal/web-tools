@@ -135,6 +135,10 @@ async function connectAtWorkingBaudRate() {
   }
   console.log(`no answer at ${FAST_BAUD_RATE}, trying ${LEGACY_BAUD_RATE}`);
   await serialDevice.changeBaudRate(LEGACY_BAUD_RATE);
+  // Opening the port can put the device in its bootloader, as it does on macOS.
+  // Reset it into its firmware again.
+  await serialDevice.resetDevice();
+  await sleep(200);
   if (!(await deviceAnswersVersion(200))) {
     console.error("The device didn't answer V at either baud rate");
   }
