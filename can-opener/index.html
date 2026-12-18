@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="author" content="libhal-org" />
+  <meta name="description" content="Watch and send CAN messages from your browser with a CanOpener" />
+
+  <title>CanOpener</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="CanOpener" />
+  <meta property="og:description" content="Watch and send CAN messages from your browser with a CanOpener" />
+
+  <link href="../third_party/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="style.css" rel="stylesheet" />
+</head>
+
+<body data-state="disconnected">
+  <header class="top-bar text-bg-dark">
+    <h1>CanOpener</h1>
+    <div id="status" role="status">Not connected</div>
+    <button type="button" class="btn btn-outline-light" data-bs-toggle="offcanvas" data-bs-target="#settings"
+      aria-controls="settings">Settings</button>
+    <button type="button" class="btn btn-success" id="connect">Connect</button>
+  </header>
+
+  <main>
+    <section id="traffic" aria-label="CAN traffic">
+      <div class="tools">
+        <div class="btn-group" role="group" aria-label="View">
+          <input type="radio" class="btn-check" name="view" id="view-log" value="log" autocomplete="off" checked />
+          <label class="btn btn-outline-secondary btn-sm" for="view-log">Log</label>
+          <input type="radio" class="btn-check" name="view" id="view-ids" value="ids" autocomplete="off" />
+          <label class="btn btn-outline-secondary btn-sm" for="view-ids">By ID</label>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="pause">Pause</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clear">Clear</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="save" disabled>Save as CSV</button>
+        <div id="counter">0 frames</div>
+      </div>
+      <div class="rows-area">
+        <div class="rows" id="log" role="table" aria-label="All frames, oldest first" tabindex="0"></div>
+        <div class="rows" id="ids" role="table" aria-label="Latest frame for each ID" tabindex="0" hidden></div>
+        <p id="empty"></p>
+        <button type="button" class="btn btn-primary btn-sm" id="latest" hidden>Jump to latest</button>
+      </div>
+    </section>
+
+    <div id="side">
+      <form id="send-form" novalidate autocomplete="off">
+        <h2>Send a message</h2>
+        <div class="mb-2">
+          <label class="form-label mb-1" for="message-id">ID (hex)</label>
+          <input class="form-control hex" type="text" id="message-id" spellcheck="false"
+            aria-describedby="message-id-error" />
+          <div class="invalid-feedback" id="message-id-error"></div>
+        </div>
+        <div class="mb-2">
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" id="extended" />
+            <label class="form-check-label" for="extended">Extended ID</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" id="remote" />
+            <label class="form-check-label" for="remote">Remote request</label>
+          </div>
+        </div>
+        <div class="mb-2" id="data-group">
+          <label class="form-label mb-1" for="data">Data bytes (hex)</label>
+          <input class="form-control hex" type="text" id="data" spellcheck="false" placeholder="Example: 11 22 33"
+            aria-describedby="data-error" />
+          <div class="invalid-feedback" id="data-error"></div>
+        </div>
+        <div class="mb-2" id="length-group" hidden>
+          <label class="form-label mb-1" for="length">Bytes to ask for</label>
+          <input class="form-control" type="number" id="length" min="0" max="8" value="0"
+            aria-describedby="length-error" />
+          <div class="invalid-feedback" id="length-error"></div>
+        </div>
+        <button type="submit" class="btn btn-success w-100 mb-3" id="send" disabled>Send</button>
+        <label class="form-label mb-1" for="name">Name (optional)</label>
+        <div class="input-group mb-4">
+          <input class="form-control" type="text" id="name" maxlength="60" placeholder="Example: Motor on" />
+          <button type="button" class="btn btn-outline-secondary" id="save-message">Save message</button>
+        </div>
+      </form>
+
+      <h2>Saved messages</h2>
+      <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again.</p>
+      <ul id="saved"></ul>
+    </div>
+  </main>
+
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="settings" aria-labelledby="settings-title">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="settings-title">Settings</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <fieldset id="connection-settings">
+        <h3>Connection</h3>
+        <div class="mb-3">
+          <label class="form-label mb-1" for="can-rate">CAN bit rate</label>
+          <select class="form-select" id="can-rate">
+            <option value="S0">10 kbit/s</option>
+            <option value="S1">20 kbit/s</option>
+            <option value="S2">50 kbit/s</option>
+            <option value="S3">100 kbit/s</option>
+            <option value="S4">125 kbit/s</option>
+            <option value="S5">250 kbit/s</option>
+            <option value="S6">500 kbit/s</option>
+            <option value="S7">800 kbit/s</option>
+            <option value="S8" selected>1 Mbit/s</option>
+          </select>
+          <div class="form-text">Must match the other devices on the bus.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label mb-1" for="serial-rate">Serial baud rate</label>
+          <select class="form-select" id="serial-rate">
+            <option value="auto" selected>Auto</option>
+            <option value="115200">115200</option>
+            <option value="1000000">1000000</option>
+            <option value="2000000">2000000</option>
+            <option value="3000000">3000000</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input class="form-control mt-2" type="number" id="custom-rate" min="1" aria-label="Custom serial baud rate"
+            placeholder="Custom baud rate" hidden />
+          <div class="form-text">Auto finds the rate of any CanOpener firmware.</div>
+        </div>
+        <p class="text-secondary small" id="connection-locked" hidden>Disconnect to change these.</p>
+      </fieldset>
+
+      <h3 class="mt-4">Sound</h3>
+      <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" role="switch" id="mute" />
+        <label class="form-check-label" for="mute">Mute</label>
+      </div>
+      <p class="form-text">The page beeps when the CanOpener refuses a command.</p>
+
+      <h3 class="mt-4">Firmware</h3>
+      <p class="mb-2" id="firmware-version">Connect a CanOpener to see its version.</p>
+      <button type="button" class="btn btn-outline-secondary" id="install" disabled></button>
+      <div class="progress mt-3" id="install-progress" role="progressbar" aria-label="Firmware installation"
+        aria-valuemin="0" aria-valuemax="100" hidden>
+        <div class="progress-bar bg-success"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast" role="alert" aria-live="assertive" aria-atomic="true" data-bs-animation="false" id="notice">
+      <div class="d-flex">
+        <div class="toast-body"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"
+          aria-label="Close"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../third_party/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Shared with the older page in can/ -->
+  <script src="../can/serial.js"></script>
+  <script src="../can/stm.js"></script>
+  <script src="slcan.js"></script>
+  <script src="traffic.js"></script>
+  <script src="page.js"></script>
+</body>
+
+</html>
