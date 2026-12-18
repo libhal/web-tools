@@ -526,13 +526,7 @@ function saveTraffic() {
       `${frame.length},${data}\n`
     );
   }
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob(lines, { type: "text/csv" }));
-  const now = new Date().toISOString().substring(0, 19).replaceAll(":", "-");
-  link.download = `can-log-${now}.csv`;
-  link.click();
-  // Not at once: the download reads it first
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  downloadCsv("can-log", lines);
 }
 
 function measureRates() {
@@ -674,16 +668,20 @@ async function sendFrame(frame) {
 // Each is { name, frame }, where `frame` is what encodeFrame() returns
 let saved_messages = storage.read("messages", []);
 
-/**
- * Save the form's message. It replaces a saved message with the same name, or
- * without a name, the same frame.
- */
 function saveMessage() {
   const frame = readForm();
-  if (!frame) {
-    return;
+  if (frame) {
+    addMessage($("#name").value.trim(), frame);
+    storeMessages();
   }
-  const message = { name: $("#name").value.trim(), frame: encodeFrame(frame) };
+}
+
+/**
+ * Add a message to the saved ones. It replaces a saved message with the same
+ * name, or without a name, the same frame.
+ */
+function addMessage(name, frame) {
+  const message = { name, frame: encodeFrame(frame) };
   const index = saved_messages.findIndex((other) =>
     message.name
       ? other.name === message.name
@@ -694,12 +692,94 @@ function saveMessage() {
   } else {
     saved_messages[index] = message;
   }
+}
+
+function storeMessages() {
   storage.write("messages", saved_messages);
   showSavedMessages();
 }
 
+/**
+ * Download the saved messages as a CSV file, with the same columns as the log's
+ */
+function downloadMessages() {
+  const lines = ["name,id,extended,remote,length,data\n"];
+  for (const message of saved_messages) {
+    const frame = decodeFrame(message.frame);
+    const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
+    lines.push(
+      `${toCsvField(message.name)},0x${idText(frame)},${frame.extended},` +
+      `${frame.remote},${frame.length},${data}\n`
+    );
+  }
+  downloadCsv("can-messages", lines);
+}
+
+/**
+ * @param {string} text - a CSV file with a message in each row. Only the
+ * columns `name` and `id` have to be there. `length` is for remote requests
+ * only: other messages have the length of their data.
+ * @returns an array of `{ name, frame }`
+ * @throws Error that tells the user what's wrong, and on which line
+ */
+function parseMessages(text) {
+  const parseFlag = (field, name) => {
+    // A spreadsheet changes true to TRUE
+    const value = field.toLowerCase();
+    if (value !== "" && value !== "true" && value !== "false") {
+      throw new Error(`"${name}" is "${field}". Use true or false.`);
+    }
+    return value === "true";
+  };
+
+  const rows = parseCsv(text);
+  if (rows.length === 0) {
+    throw new Error("It has no messages.");
+  }
+  if (!("name" in rows[0].fields && "id" in rows[0].fields)) {
+    throw new Error("Its first line must name the columns, such as: name,id,data");
+  }
+  return rows.map(({ line, fields }) => {
+    const { name, id, extended = "", remote = "", length = "", data = "" } = fields;
+    try {
+      const frame = {
+        extended: parseFlag(extended, "extended"),
+        remote: parseFlag(remote, "remote"),
+      };
+      frame.id = parseId(id, frame.extended);
+      frame.data = frame.remote ? [] : parseBytes(data);
+      frame.length = frame.remote ? parseLength(length || "0") : frame.data.length;
+      return { name, frame };
+    } catch (error) {
+      throw new Error(`Line ${line}: ${error.message}`);
+    }
+  });
+}
+
+/**
+ * Add a file's messages to the saved ones, or none of them if one is wrong
+ */
+async function loadMessages(file) {
+  let messages;
+  try {
+    messages = parseMessages(await file.text());
+  } catch (error) {
+    notify(`Couldn't load ${file.name}. ${error.message}`);
+    return;
+  }
+  for (const { name, frame } of messages) {
+    addMessage(name, frame);
+  }
+  storeMessages();
+  const count = messages.length;
+  notify(`Loaded ${count} ${count === 1 ? "message" : "messages"}.`, {
+    problem: false,
+  });
+}
+
 function showSavedMessages() {
   $("#saved-empty").hidden = saved_messages.length > 0;
+  $("#download-messages").disabled = saved_messages.length === 0;
   $("#saved").replaceChildren(
     ...saved_messages.map((message) => {
       const frame = decodeFrame(message.frame);
@@ -732,8 +812,7 @@ function showSavedMessages() {
       remove.addEventListener("click", () => {
         if (confirm(`Delete "${label}"?`)) {
           saved_messages = saved_messages.filter((other) => other !== message);
-          storage.write("messages", saved_messages);
-          showSavedMessages();
+          storeMessages();
         }
       });
 
@@ -822,6 +901,13 @@ function start() {
     }
   });
   $("#save-message").addEventListener("click", saveMessage);
+  $("#download-messages").addEventListener("click", downloadMessages);
+  $("#load-messages").addEventListener("click", () => $("#messages-file").click());
+  $("#messages-file").addEventListener("change", async (event) => {
+    await loadMessages(event.target.files[0]);
+    // So that choosing the same file again loads it again
+    event.target.value = "";
+  });
   $("#remote").addEventListener("change", showDataOrLength);
   // Check a field as the user types, once it has something in it
   const checkId = () => {
