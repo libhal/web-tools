@@ -248,6 +248,7 @@ main {
 
 #saved li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0;
@@ -266,6 +267,23 @@ main {
 
 #saved .message:hover {
   text-decoration: underline;
+}
+
+.repeat-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.repeat-line .form-check {
+  margin: 0;
+}
+
+.repeat-line .period {
+  width: 5.5rem;
 }
 
 .frame-text {

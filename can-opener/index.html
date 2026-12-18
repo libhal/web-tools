@@ -135,6 +135,14 @@
       <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again. Save
         them as a file to share them.</p>
       <ul id="saved"></ul>
+      <template id="repeat-template">
+        <div class="repeat-line">
+          <label class="form-check form-switch">
+            <input class="form-check-input repeat" type="checkbox" role="switch" />Repeat every</label>
+          <input class="form-control form-control-sm period" type="number" min="5" max="60000" /> ms
+          <div class="invalid-feedback"></div>
+        </div>
+      </template>
     </div>
   </main>
 
@@ -232,6 +240,11 @@
               acknowledges it, the CanOpener drops it without an error.</li>
           </ul>
 
+          <h3>Repeat messages</h3>
+          <p>Turn on <b>Repeat</b> under a saved message to send it over and over, for example to a motor that stops
+            without regular commands. It stops when you turn it off, change or delete the message, or disconnect. Keep this
+            page visible: a hidden tab may send only 15 to 20 times a second, or less.</p>
+
           <h3>Test a busy bus</h3>
           <p><b>Load test</b> sends messages with one ID until the bus is as busy as you choose. The data starts with a
             4-byte counter, so a receiver can tell whether it missed any.</p>
@@ -252,7 +265,8 @@ Motor on,141,false,false,,88 00 00 00 00 00 00 00
 Read status,18FF0CAD,true,false,,9A
 Ask for 4 bytes,200,false,true,4,</pre>
           <p>Only <code>name</code> and <code>id</code> have to be there. <code>length</code> is for remote requests
-            only. A loaded message replaces a saved one with the same name.</p>
+            only. A <code>repeat_ms</code> column can say how often to repeat a message, but loading it doesn't start
+            that. A loaded message replaces a saved one with the same name.</p>
 
           <h3>If something's wrong</h3>
           <dl>
