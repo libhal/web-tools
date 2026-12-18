@@ -574,7 +574,20 @@ function drawGraph() {
     const percent = samples.at(-1)?.percent;
     $("#load").textContent = percent == null ? "–" : `${percent.toFixed(1)}%`;
     graph.draw(samples);
+    $("#save-graph").disabled = samples.length === 0;
   }
+}
+
+/**
+ * Download the points on the bus load graph as a CSV file. The times match the
+ * log's. A point without a load is a gap in the line.
+ */
+function saveGraph() {
+  const lines = ["time_s,bus_load_percent\n"];
+  for (const { time, percent } of shownLoadSamples()) {
+    lines.push(`${secondsText(time)},${percent?.toFixed(2) ?? ""}\n`);
+  }
+  downloadCsv("can-bus-load", lines);
 }
 
 /**
@@ -964,6 +977,7 @@ function start() {
   $("#pause").addEventListener("click", togglePause);
   $("#clear").addEventListener("click", clearTraffic);
   $("#save").addEventListener("click", saveTraffic);
+  $("#save-graph").addEventListener("click", saveGraph);
   $("#latest").addEventListener("click", () => {
     log_view.restart();
     requestDraw();
