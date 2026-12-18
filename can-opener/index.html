@@ -86,8 +86,14 @@
         </div>
       </form>
 
-      <h2>Saved messages</h2>
-      <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again.</p>
+      <div class="saved-header">
+        <h2>Saved messages</h2>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="load-messages">Load CSV</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="download-messages">Save CSV</button>
+        <input type="file" accept=".csv,text/csv" id="messages-file" hidden />
+      </div>
+      <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again. Save
+        them as a file to share them.</p>
       <ul id="saved"></ul>
     </div>
   </main>
@@ -164,6 +170,7 @@
   <script src="../can/serial.js"></script>
   <script src="../can/stm.js"></script>
   <script src="slcan.js"></script>
+  <script src="csv.js"></script>
   <script src="traffic.js"></script>
   <script src="page.js"></script>
 </body>

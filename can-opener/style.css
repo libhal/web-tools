@@ -164,6 +164,18 @@ main {
 
 /* Saved messages */
 
+.saved-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+#side .saved-header h2 {
+  flex: 1;
+  margin: 0;
+}
+
 #saved {
   list-style: none;
   margin: 0;
