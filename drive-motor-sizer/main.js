@@ -42,7 +42,7 @@ function calculate() {
         (100 / inputs.efficiency);
     const power = torque * angular_velocity;
     const max_current = power / inputs.supply_voltage;
-    const battery_pack = max_current * inputs.op_time / 30;
+    const battery_pack = max_current * inputs.op_time / 60;
 
     const results = { angular_velocity, torque, power, max_current, battery_pack };
     for (const [name, value] of Object.entries(results)) {
