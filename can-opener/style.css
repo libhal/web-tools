@@ -112,7 +112,8 @@ main {
 }
 
 #side h2,
-#settings h3 {
+#settings h3,
+#help h3 {
   font-size: 1rem;
   font-weight: 600;
 }
@@ -220,6 +221,11 @@ main {
   font-style: italic;
 }
 
+#help pre {
+  padding: 0.75rem;
+  background: #eef0f2;
+}
+
 /* One column on a narrow screen */
 
 @media (max-width: 800px) {
@@ -229,6 +235,10 @@ main {
 
   .top-bar {
     flex-wrap: wrap;
+  }
+
+  .top-bar .btn {
+    padding-inline: 0.5rem;
   }
 
   #status {
