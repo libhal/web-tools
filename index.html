@@ -1,12 +1,302 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="author" content="libhal-org" />
+  <meta name="description" content="Browser tools for CAN, serial, STM32 firmware and motors. Nothing to install." />
+
+  <title>libhal web tools</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="libhal web tools" />
+  <meta property="og:description"
+    content="Browser tools for CAN, serial, STM32 firmware and motors. Nothing to install." />
+  <meta property="og:image" content="https://libhal.github.io/web-tools/resources/images/libhal.png" />
+
+  <link rel="icon" type="image/png" href="resources/images/libhal-160.png" />
+
+  <style>
+    /* The colors and black outlines of the libhal logo */
+    :root {
+      --outline: #000;
+      --chip: #414141;
+      --marking: #f1f1f1;
+      --leg: #bdbdbd;
+      --pin: #fff;
+      --page: #e4e7eb;
+      --link: #0b4fb3;
+      --line: 3px;
+      --leg-length: 1.75rem;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--page);
+      color: #1c1e21;
+      font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    a {
+      color: var(--link);
+    }
+
+    /* The chip in the middle, with the tools as its pins */
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 76rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 17rem minmax(0, 1fr);
+      align-content: center;
+    }
+
+    .chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      padding: 2rem 1.25rem;
+      border: var(--line) solid var(--outline);
+      border-radius: 0.5rem;
+      background: var(--chip);
+      color: var(--marking);
+      text-align: center;
+      grid-area: 1 / 2;
+    }
+
+    .chip h1 {
+      margin: 0;
+      font-size: 2.5rem;
+      line-height: 1.05;
+      font-weight: 800;
+    }
+
+    .chip p {
+      margin: 0;
+    }
+
+    .pins {
+      padding: 1.5rem 0;
+    }
+
+    .pins h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.1rem;
+    }
+
+    .pins ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 1rem;
+    }
+
+    .hardware {
+      grid-area: 1 / 1;
+    }
+
+    .motors {
+      grid-area: 1 / 3;
+    }
+
+    .hardware li {
+      margin-right: var(--leg-length);
+    }
+
+    .motors li,
+    .motors h2 {
+      margin-left: var(--leg-length);
+    }
+
+    .pins li {
+      position: relative;
+      padding: 0.9rem 1.1rem;
+      border: var(--line) solid var(--outline);
+      border-radius: 0.35rem;
+      background: var(--pin);
+    }
+
+    /* The leg that joins a pin to the chip */
+    .pins li::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      width: calc(var(--leg-length) + var(--line));
+      height: 1.5rem;
+      transform: translateY(-50%);
+      border: solid var(--outline);
+      border-width: var(--line) 0;
+      background: var(--leg);
+    }
+
+    .hardware li::before {
+      left: 100%;
+    }
+
+    .motors li::before {
+      right: 100%;
+    }
+
+    .pins h3 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    .pins p {
+      margin: 0.15rem 0 0;
+    }
+
+    /* The whole pin opens its tool */
+    .tool::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .pins li:has(.tool:hover) {
+      background: #fff6d6;
+    }
+
+    .tool:focus-visible {
+      outline: none;
+    }
+
+    .tool:focus-visible::after {
+      outline: 3px solid var(--link);
+      outline-offset: 4px;
+    }
+
+    .older {
+      position: relative;
+      z-index: 1;
+    }
+
+    #no-serial {
+      margin: 0 0 1rem;
+      margin-right: var(--leg-length);
+      padding: 0.6rem 0.9rem;
+      border-radius: 0.35rem;
+      background: #ffe3a3;
+    }
+
+    footer {
+      padding: 1rem 1.5rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem 2rem;
+    }
+
+    /* Too narrow for pins on both sides: the chip on top, pins below it */
+    @media (max-width: 60rem) {
+      main {
+        grid-template-columns: minmax(0, 36rem);
+        justify-content: center;
+        align-content: start;
+        padding: 1rem;
+      }
+
+      .chip,
+      .hardware,
+      .motors {
+        grid-area: auto;
+      }
+
+      .chip {
+        order: -1;
+        padding: 1.25rem;
+        gap: 0.5rem;
+      }
+
+      .chip h1 {
+        font-size: 2rem;
+      }
+
+      .pins {
+        padding: 1.5rem 0 0;
+      }
+
+      .hardware li,
+      .motors li,
+      .motors h2,
+      #no-serial {
+        margin-left: 0;
+        margin-right: 0;
+      }
+
+      .pins li::before {
+        display: none;
+      }
+    }
+  </style>
+</head>
 
 <body>
-  <a href="motor_calculator/">Motor Calculator</a>
-  <br />
-  <a href="drive-motor-sizer/">Motor Torque Curves Generator and Calculator</a>
-  <br />
-  <a href="stm-flasher/">STM Web Flasher</a>
+  <main>
+    <header class="chip">
+      <img src="resources/images/libhal-160.png" alt="" width="80" height="80" />
+      <h1>libhal web tools</h1>
+      <p>They run in your browser, with nothing to install.</p>
+    </header>
+
+    <section class="pins hardware">
+      <h2>Connect to a device</h2>
+      <p id="no-serial" hidden>This browser can't open serial ports, which these tools need. Use Chrome or Edge on a
+        computer.</p>
+      <ul>
+        <li>
+          <h3><a class="tool" href="can-opener/">CanOpener</a></h3>
+          <p>Watch and send CAN messages with a CanOpener USB adapter, and update its firmware.
+            <a class="older" href="can/">Older version</a></p>
+        </li>
+        <li>
+          <h3><a class="tool" href="https://libhal.github.io/web-serial/">Web Serial</a></h3>
+          <p>A serial terminal for your microcontroller.</p>
+        </li>
+        <li>
+          <h3><a class="tool" href="stm-flasher/">STM32 Flasher</a></h3>
+          <p>Install CMSIS-DAP debugger or CanOpener firmware on a libhal STM32 board, or erase it.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="pins motors">
+      <h2>Choose a motor</h2>
+      <ul>
+        <li>
+          <h3><a class="tool" href="motor-torque/">Motor Torque Curve</a></h3>
+          <p>Plot a motor's speed and current against its torque from its ratings, and share the curve as a link.</p>
+        </li>
+        <li>
+          <h3><a class="tool" href="drive-motor-sizer/">Drive Motor Sizer</a></h3>
+          <p>Work out the motor torque, power and battery that a wheeled robot needs.</p>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://libhal.github.io/">libhal documentation</a>
+    <a href="https://github.com/libhal/web-tools">Source code</a>
+    <a href="https://github.com/libhal/web-tools/issues">Report a problem</a>
+  </footer>
+
+  <script>
+    document.querySelector("#no-serial").hidden = "serial" in navigator;
+  </script>
 </body>
 
 </html>
