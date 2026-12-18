@@ -7,10 +7,10 @@
     <body>
         <h1>Input</h1>
         <p>
-            <form>
+            <form id="inputs">
                 <label for="total_mass">Total Mass:</label>
                 <input type="text" placeholder="1" id="total_mass" name="total_mass">
-                <select>
+                <select name="total_mass_unit">
                     <option value="kg" selected>kg</option>
                     <option value="lbs">lbs</option>
                     <option value="g">g</option>
@@ -26,7 +26,7 @@
 
                 <label for="wheel_rad">Wheel Radius:</label>
                 <input type="text" placeholder="1" id="wheel_rad" name="wheel_rad">
-                <select>
+                <select name="wheel_rad_unit">
                     <option value="m" selected>m</option>
                     <option value="in">in</option>
                     <option value="ft">ft</option>
@@ -36,7 +36,7 @@
 
                 <label for="lin_velocity">Linear Velocity:</label>
                 <input type="text" placeholder="1" id="lin_velocity" name="lin_velocity">
-                <select>
+                <select name="lin_velocity_unit">
                     <option value="m/s" selected>m/s</option>
                     <option value="ft/s">ft/s</option>
                 </select>
@@ -57,7 +57,7 @@
 
                 <label for="acceleration">Acceleration:</label>
                 <input type="text" placeholder="1" id="acceleration" name="acceleration">
-                <select>
+                <select name="acceleration_unit">
                     <option value="m/s^2" selected>m/s^2</option>
                     <option value="ft/s^2">ft/s^2</option>
                 </select>
@@ -66,7 +66,7 @@
 
                 <label for="op_time">Operating Time:</label>
                 <input type="text" placeholder="1" id="op_time" name="op_time">
-                <select>
+                <select name="op_time_unit">
                     <option value="min" selected>min</option>
                     <option value="hrs">hrs</option>
                 </select>
@@ -85,39 +85,39 @@
         <h2>Math in Action</h2>
 
         <p>Angular Velocity:</p>
-        w = <code id="display_lin_velocity"></code> / <code id="display_wheel_rad"></code>
+        w = <code data-value="lin_velocity"></code> / <code data-value="wheel_rad"></code>
         <br>
         <br>
 
         <p>Torque: </p>
-        T = (((<code id="display_acceleration"></code> + 
-        9.81 sin(<code id="display_max_incline"></code>) ) *
-        (<code id="display_total_mass"></code> * <code id="display_wheel_rad"></code>)) /
-        <code id="display_num_wheels"></code>) *
-        (100/<code id="display_efficiency"></code>)
+        T = (((<code data-value="acceleration"></code> + 
+        9.81 sin(<code data-value="max_incline"></code>) ) *
+        (<code data-value="total_mass"></code> * <code data-value="wheel_rad"></code>)) /
+        <code data-value="num_wheels"></code>) *
+        (100/<code data-value="efficiency"></code>)
         <br>
         <br>
 
         <p>Total Power: </p>
-        P = <code id="display_torque"></code> * <code id="display_angular_velocity"></code>
+        P = <code data-value="torque"></code> * <code data-value="angular_velocity"></code>
         <br>
         <br>
 
         <p>Maximum Current:</p>
-        I = (<code id="display_torque"></code> * <code id = "display_angular_velocity"></code>) / <code id="display_supply_voltage"></code>
+        I = (<code data-value="torque"></code> * <code data-value="angular_velocity"></code>) / <code data-value="supply_voltage"></code>
         <br>
         <br>
 
         <p>Battery Pack: </p>
-        C = <code id="display_max_current"></code> * (<code id="display_op_time"></code>/30)
+        C = <code data-value="max_current"></code> * (<code data-value="op_time"></code>/60)
         <br>
         <br>
 
-        <h3>Results: </h3>
+        <h3>Results, for one motor: </h3>
         
         <p>Angular Velocity:</p>
         <code id="angular_velocity"></code>
-        <select>
+        <select name="angular_velocity_unit" form="inputs">
             <option value="rad/s" selected>rad/s</option>
             <option value="rev/min">rev/min</option>
         </select>
@@ -126,7 +126,7 @@
         
         <p>Torque: </p>
         <code id="torque"></code>
-        <select>
+        <select name="torque_unit" form="inputs">
             <option value="Nm" selected>Nm</option>
             <option value="kgf-cm">kgf-cm</option>
             <option value="ozf-in">ozf-in</option>
@@ -135,8 +135,8 @@
         <br>
         
         <p>Total Power: </p>
-        <code id="Total_Power"></code>
-        <select>
+        <code id="power"></code>
+        <select name="power_unit" form="inputs">
             <option value="W" selected>W</option>
             <option value="hp">hp</option>
         </select>
@@ -144,13 +144,13 @@
         <br>
         
         <p>Maximum current [A]: </p>
-        <code id="Maximum_Current"></code>
+        <code id="max_current"></code>
         <!--only in A-->
         <br>
         <br>
         
         <p>Battery Pack [Ah]: </p>
-        <code id="Battery_Pack"></code>
+        <code id="battery_pack"></code>
         <!--only in Ah-->
         <br>
         <br>
