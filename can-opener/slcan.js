@@ -144,13 +144,13 @@ class Slcan {
   }
 
   /**
-   * @returns how many commands the device hasn't answered yet. Posted ones that
-   * it should have answered by now get "no answer" first.
+   * @returns how many commands the device hasn't answered yet. If it should have
+   * answered a posted one by now, all of them get "no answer" first: a later
+   * answer would otherwise go to the wrong command.
    */
   countUnanswered() {
-    const now = performance.now();
-    while (this.unanswered[0]?.deadline < now) {
-      this.#giveUp(1);
+    if (this.unanswered[0]?.deadline < performance.now()) {
+      this.#giveUp(this.unanswered.length);
     }
     return this.unanswered.length;
   }
