@@ -19,6 +19,8 @@ class SerialDevice {
     this.writer = null;
     this.onDataCallback = null;
     this.baudRateSource = null;
+    // The rate the port is open at
+    this.baudRate = null;
     this.onConnectCallback = null;
     this.onDisconnectCallback = null;
     this.connected = false;
@@ -32,7 +34,8 @@ class SerialDevice {
     if ("serial" in navigator) {
       try {
         this.port = await navigator.serial.requestPort();
-        await this.port.open({ baudRate: this.baudRateSource() });
+        this.baudRate = this.baudRateSource();
+        await this.port.open({ baudRate: this.baudRate });
         await this.port.setSignals({
           dataTerminalReady: false,
           requestToSend: false,
@@ -57,13 +60,15 @@ class SerialDevice {
   async startReading() {
     this.read_index = 0;
     this.received_data = new Array();
+    // This loop's reader, which changeBaudRate() replaces
+    const reader = this.reader;
 
     while (this.port && this.port.readable) {
       try {
-        const { value, done } = await this.reader.read();
+        const { value, done } = await reader.read();
         if (done) {
           console.log("Reader stream closed");
-          this.reader.releaseLock();
+          reader.releaseLock();
           break;
         }
         if (this.onDataCallback) {
@@ -73,7 +78,7 @@ class SerialDevice {
         }
       } catch (error) {
         console.error("Error reading from serial port:", error);
-        this.reader.releaseLock();
+        reader.releaseLock();
         this.read_index = 0;
         this.received_data = new Array();
         this.disconnect();
@@ -81,6 +86,30 @@ class SerialDevice {
         break;
       }
     }
+  }
+
+  /**
+   * Close the port and open it again at another baud rate
+   *
+   * Cancels the read loop rather than releasing its reader, so the loop ends
+   * without disconnecting.
+   *
+   * @param baud_rate - the rate to open the port at
+   */
+  async changeBaudRate(baud_rate) {
+    await this.reader.cancel();
+    this.reader.releaseLock();
+    this.writer.releaseLock();
+    await this.port.close();
+    await this.port.open({ baudRate: baud_rate });
+    this.baudRate = baud_rate;
+    await this.port.setSignals({
+      dataTerminalReady: false,
+      requestToSend: false,
+    });
+    this.writer = this.port.writable.getWriter();
+    this.reader = this.port.readable.getReader();
+    this.startReading();
   }
 
   async read(read_count, timeout_time_ms) {

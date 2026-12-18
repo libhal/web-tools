@@ -1,6 +1,8 @@
 // copied constants from svelte app
 const MAX_WRITE_BLOCK_SIZE = 256;
 const MAX_READ_BLOCK_SIZE = 256;
+// The STM32F1's ROM bootloader detects rates up to 115,200 baud (AN2606)
+const BOOTLOADER_BAUD_RATE = 115200;
 
 const ACK = 0x79;
 const SYNCHR = 0x7F;
@@ -94,6 +96,7 @@ class StmDevice extends SerialDevice {
     this.port = null;
     this.port = temp;
     await this.port.open(options);
+    this.baudRate = options.baudRate;
     await sleep(100);
     await this.port.setSignals({
       dataTerminalReady: false,
@@ -113,8 +116,9 @@ class StmDevice extends SerialDevice {
    */
   async flash(updateProgressBar) {
     let previous_handler = this.onDataCallback;
+    const connection_baud_rate = this.baudRate;
     try {
-      let settings = { baudRate: this.baudRateSource(), parity: "even" };
+      let settings = { baudRate: BOOTLOADER_BAUD_RATE, parity: "even" };
       await this.reopenPort(settings, null);
       await sleep(200);
 
@@ -151,7 +155,7 @@ class StmDevice extends SerialDevice {
       await this.resetDevice();
 
       console.log("Reopening port...");
-      settings = { baudRate: this.baudRateSource() };
+      settings = { baudRate: connection_baud_rate };
       await this.reopenPort(settings, previous_handler);
     }
     catch (error) {
