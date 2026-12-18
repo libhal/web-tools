@@ -47,22 +47,17 @@ const tools = {
     return result;
   },
 
-  readBinary: function () {
-    return new Promise((resolve, reject) => {
-      console.log('Sending request..');
-      const req = new XMLHttpRequest();
-      req.open("GET", "../resources/binaries/can-opener-stm32f103c8.bin", true);
-      req.responseType = "arraybuffer";
-      req.onload = (event) => {
-        const arrayBuffer = req.response;
-        if (arrayBuffer) {
-          const binaryBytes = new Uint8Array(arrayBuffer);
-          console.log('Received binary bytes!');
-          resolve(binaryBytes);
-        }
-      };
-      req.send(null);
-    });
+  readBinary: async function () {
+    // "no-cache" checks for a newer file, so an old copy is never installed
+    const response = await fetch(
+      "../resources/binaries/can-opener-stm32f103c8.bin",
+      { cache: "no-cache" }
+    );
+    // An error's body is the server's error page, not firmware
+    if (!response.ok) {
+      throw new Error(`Couldn't download the firmware (HTTP ${response.status})`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
   }
 }
 
@@ -118,6 +113,10 @@ class StmDevice extends SerialDevice {
     let previous_handler = this.onDataCallback;
     const connection_baud_rate = this.baudRate;
     try {
+      // Before the erase, so a failed download leaves the old firmware in place
+      console.log('Downloading firmware...');
+      this.flashContent = await tools.readBinary();
+
       let settings = { baudRate: BOOTLOADER_BAUD_RATE, parity: "even" };
       await this.reopenPort(settings, null);
       await sleep(200);
@@ -137,8 +136,6 @@ class StmDevice extends SerialDevice {
       console.log('Erasing flash...');
       await this.eraseFlash();
 
-      console.log('Reading binary...');
-      this.flashContent = await tools.readBinary();
       let startAddress = parseInt("0x8000000");
 
       await this.writeBlocks(this.flashContent, startAddress, updateProgressBar);
@@ -160,7 +157,8 @@ class StmDevice extends SerialDevice {
     }
     catch (error) {
       console.log(error);
-      this.error = error;
+      // Keep the error of the step that failed: this one only follows from it
+      this.error ??= error;
       this.onDataCallback = previous_handler;
       await this.disconnect();
     }

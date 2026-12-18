@@ -45,22 +45,14 @@ const tools = {
     return result;
   },
 
-  readBinary: function (binary_name) {
-    return new Promise((resolve, reject) => {
-      console.log('Reading Binary..');
-      const req = new XMLHttpRequest();
-      req.open("GET", binary_name, true);
-      req.responseType = "arraybuffer";
-      req.onload = (event) => {
-        const arrayBuffer = req.response;
-        if (arrayBuffer) {
-          const binaryBytes = new Uint8Array(arrayBuffer);
-          console.log('Received binary bytes!');
-          resolve(binaryBytes);
-        }
-      };
-      req.send(null);
-    });
+  readBinary: async function (binary_name) {
+    // "no-cache" checks for a newer file, so an old copy is never installed
+    const response = await fetch(binary_name, { cache: "no-cache" });
+    // An error's body is the server's error page, not firmware
+    if (!response.ok) {
+      throw new Error(`Couldn't download the firmware (HTTP ${response.status})`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
   }
 }
 
@@ -114,6 +106,12 @@ class StmDevice extends SerialDevice {
   async flash(updateProgressBar) {
     let previous_handler = this.onDataCallback;
     try {
+      const firmware = document.getElementById("firmware-select");
+      if (firmware.value != 'erase') {
+        // Before the erase, so a failed download leaves the old firmware in place
+        console.log('Downloading firmware...');
+        this.flashContent = await tools.readBinary(firmware.value);
+      }
 
       let settings = { baudRate: 115200, parity: "even" };
       await sleep(200);
@@ -135,13 +133,11 @@ class StmDevice extends SerialDevice {
 
       const modalText = document.querySelector("#program-status-message");
 
-      var firmware = document.getElementById("firmware-select");
       if (firmware.value == 'erase') {
         modalText.innerText = "Flash memory erased!";
       }
       else {
         modalText.innerText = "Flashing latest firmware. Please wait...";
-        this.flashContent = await tools.readBinary(firmware.value);
         let startAddress = parseInt("0x8000000");
 
         await this.writeBlocks(this.flashContent, startAddress, updateProgressBar);
@@ -161,7 +157,8 @@ class StmDevice extends SerialDevice {
     }
     catch (error) {
       console.log(error);
-      this.error = error;
+      // Keep the error of the step that failed: this one only follows from it
+      this.error ??= error;
       this.onDataCallback = previous_handler;
       await this.disconnect();
     }

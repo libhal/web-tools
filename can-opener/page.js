@@ -1,0 +1,840 @@
+// Copyright 2026 Khalil Estell and the libhal contributors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// The CanOpener page: connection, traffic, sending, settings and firmware.
+
+const FAST_SERIAL_RATE = 2000000;
+// Firmware before 1.0 runs at this rate
+const OLD_SERIAL_RATE = 115200;
+
+// The firmware that StmDevice.flash() installs, and its answer to `V`
+const LATEST_FIRMWARE = "1.0.0";
+const LATEST_FIRMWARE_ANSWER = "V0010";
+
+// Over a minute of a full 1 Mbit/s bus, in about 10 MB
+const LOG_CAPACITY = 500000;
+
+const $ = (selector) => document.querySelector(selector);
+
+// can/stm.js uses this too
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Settings and saved messages, kept in this browser. Reading or writing throws
+// if the browser blocks site data: the page then works without keeping them.
+const storage = {
+  read(key, fallback) {
+    try {
+      return JSON.parse(localStorage.getItem(`can-opener-${key}`)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  write(key, value) {
+    try {
+      localStorage.setItem(`can-opener-${key}`, JSON.stringify(value));
+    } catch (error) {
+      console.warn("Couldn't store", key, error);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Messages to the user
+// ---------------------------------------------------------------------------
+
+/**
+ * Show a message in the corner for a few seconds
+ */
+function notify(text, { problem = true } = {}) {
+  const notice = $("#notice");
+  notice.classList.toggle("text-bg-danger", problem);
+  notice.classList.toggle("text-bg-dark", !problem);
+  notice.querySelector(".toast-body").textContent = text;
+  bootstrap.Toast.getOrCreateInstance(notice).show();
+}
+
+let audio_context = null;
+let last_beep = -Infinity;
+
+/**
+ * Play a short beep, at most twice a second. Does nothing if "Mute" is on, or
+ * if the user hasn't interacted with the page yet: browsers block sound until
+ * then.
+ */
+function beep() {
+  const now = performance.now();
+  if (
+    $("#mute").checked ||
+    !navigator.userActivation.hasBeenActive ||
+    now - last_beep < 500
+  ) {
+    return;
+  }
+  last_beep = now;
+  audio_context ??= new AudioContext();
+  const tone = audio_context.createOscillator();
+  const volume = audio_context.createGain();
+  tone.frequency.value = 880;
+  volume.gain.value = 0.1;
+  tone.connect(volume).connect(audio_context.destination);
+  tone.start();
+  tone.stop(audio_context.currentTime + 0.15);
+}
+
+// ---------------------------------------------------------------------------
+// Connection
+// ---------------------------------------------------------------------------
+
+const device = new StmDevice();
+const slcan = new Slcan(
+  (text) => device.write(text),
+  (frame) => addFrame(frame, false),
+  () => {
+    beep();
+    notify("CanOpener reported an error.");
+  }
+);
+
+// "disconnected", "connecting", "connected", "upgrading", or "silent": the port
+// is open but the device doesn't answer
+let state = "disconnected";
+// The device's answer to `V`
+let firmware = null;
+let disconnecting = false;
+let open_port = null;
+
+function firmwareName(answer) {
+  // The last two hexadecimal digits are the major and minor version. Firmware
+  // 0.1.0 answers V0000.
+  return answer === "V0000"
+    ? "0.1"
+    : `${parseInt(answer[3], 16)}.${parseInt(answer[4], 16)}`;
+}
+
+function firmwareIsOld(answer) {
+  return (
+    parseInt(answer.substring(3), 16) <
+    parseInt(LATEST_FIRMWARE_ANSWER.substring(3), 16)
+  );
+}
+
+function setState(new_state) {
+  state = new_state;
+  document.body.dataset.state = state;
+
+  const can_rate = $("#can-rate").selectedOptions[0].textContent;
+  const version = firmware ? `firmware ${firmwareName(firmware)}` : "";
+  const update = firmware && firmwareIsOld(firmware) ? " (update available)" : "";
+  $("#status").textContent = {
+    disconnected: "Not connected",
+    connecting: "Connecting…",
+    connected: `Connected at ${can_rate}, ${version}${update}`,
+    silent: "The CanOpener doesn't answer. Check Settings.",
+    upgrading: "Installing firmware…",
+  }[state];
+
+  const busy = state === "connecting" || state === "upgrading";
+  const open = state === "connected" || state === "silent";
+  const connect = $("#connect");
+  connect.textContent = open || state === "upgrading" ? "Disconnect" : "Connect";
+  connect.classList.toggle("btn-success", !open);
+  connect.classList.toggle("btn-danger", open);
+  connect.disabled = busy;
+  $("#send").disabled = state !== "connected";
+  for (const button of document.querySelectorAll("#saved .send")) {
+    button.disabled = state !== "connected";
+  }
+
+  $("#connection-settings").disabled = state !== "disconnected";
+  $("#connection-locked").hidden = state === "disconnected";
+  const install = $("#install");
+  install.disabled = !open;
+  install.classList.toggle("btn-primary", update !== "");
+  install.classList.toggle("btn-outline-primary", update === "");
+  $("#install-progress").hidden = state !== "upgrading";
+  if (state === "connected") {
+    $("#firmware-version").textContent =
+      `This CanOpener has firmware ${firmwareName(firmware)}.` +
+      (update ? ` Version ${LATEST_FIRMWARE} is available.` : "");
+  } else if (state === "silent") {
+    $("#firmware-version").textContent =
+      "The CanOpener doesn't answer. If \"Auto\" doesn't find its serial baud " +
+      "rate either, install the firmware again.";
+  } else if (state === "upgrading") {
+    $("#firmware-version").textContent = "Keep the CanOpener plugged in.";
+  } else {
+    $("#firmware-version").textContent =
+      "Connect a CanOpener to see its version.";
+  }
+  requestDraw();
+}
+
+function chosenSerialRate() {
+  const choice = $("#serial-rate").value;
+  if (choice === "auto") {
+    return FAST_SERIAL_RATE;
+  }
+  return Number(choice === "custom" ? $("#custom-rate").value : choice);
+}
+
+/**
+ * Let the user pick a port, open it, and open the CAN channel
+ */
+async function connect() {
+  const rate = chosenSerialRate();
+  if (!(rate > 0)) {
+    notify("Enter a custom serial baud rate in Settings.");
+    return;
+  }
+
+  let port;
+  try {
+    port = await navigator.serial.requestPort();
+  } catch (error) {
+    // NotFoundError: the user closed the list of ports
+    if (error.name !== "NotFoundError") {
+      notify(`The browser can't open serial ports here: ${error.message}`);
+    }
+    return;
+  }
+
+  setState("connecting");
+  try {
+    await port.open({ baudRate: rate });
+  } catch (error) {
+    console.error(error);
+    setState("disconnected");
+    notify(
+      "Couldn't open the serial port. Close any other tab or program that " +
+      "uses it, then try again."
+    );
+    return;
+  }
+  open_port = port;
+  device.port = port;
+  device.baudRate = rate;
+  device.writer = port.writable.getWriter();
+  device.reader = port.readable.getReader();
+  device.connected = true;
+  device.onData(handleReceivedData);
+  device.startReading();
+  await openChannel();
+}
+
+/**
+ * Reset the device into its firmware and ask for its version, at the port's
+ * rate and then, with "Auto", at the other one
+ *
+ * @returns its answer to `V`, or null if it doesn't answer
+ */
+async function findFirmware() {
+  const askVersion = async () => {
+    // Opening the port can put the device in its bootloader, as it does on
+    // macOS
+    await device.resetDevice();
+    await sleep(200);
+    // Ends any partial command
+    await device.write("\r\r\r\r");
+    const pattern = /^V[0-9A-Fa-f]{4}$/;
+    const answer = await slcan.command("V", { timeout: 200, pattern });
+    return answer.status === "accepted" ? answer.text : null;
+  };
+
+  const answer = await askVersion();
+  if (answer || $("#serial-rate").value !== "auto" || !device.isConnected()) {
+    return answer;
+  }
+  await device.changeBaudRate(
+    device.baudRate === FAST_SERIAL_RATE ? OLD_SERIAL_RATE : FAST_SERIAL_RATE
+  );
+  return await askVersion();
+}
+
+/**
+ * Find the device's firmware, set the CAN bit rate and open the CAN channel
+ */
+async function openChannel() {
+  setState("connecting");
+  firmware = null;
+  try {
+    firmware = await findFirmware();
+    if (firmware) {
+      for (const command of [$("#can-rate").value, "O"]) {
+        const { status } = await slcan.command(command);
+        if (status !== "accepted") {
+          throw new Error(`"${command}" got this answer: ${status}`);
+        }
+      }
+    }
+    // The device can be unplugged at any time
+    if (device.isConnected()) {
+      setState(firmware ? "connected" : "silent");
+    }
+  } catch (error) {
+    console.error(error);
+    if (device.isConnected()) {
+      await disconnect();
+      notify("The CanOpener couldn't open the CAN channel. Try again.");
+    }
+  }
+}
+
+async function disconnect() {
+  disconnecting = true;
+  if (state === "connected") {
+    // Leave the bus, so the device doesn't go on acknowledging messages
+    await slcan.command("C", { timeout: 200 });
+  }
+  await device.disconnect();
+  disconnecting = false;
+  await handleClosed();
+}
+
+/**
+ * The port closed without the user asking for it
+ */
+async function handleLost() {
+  if (open_port && state !== "upgrading" && !disconnecting) {
+    await handleClosed();
+    notify("The connection to the CanOpener was lost.");
+  }
+}
+
+async function handleClosed() {
+  device.connected = false;
+  firmware = null;
+  slcan.reset();
+  // SerialDevice.disconnect() leaves the port open if it can't finish writing,
+  // and an open port can't be opened again
+  const port = open_port;
+  open_port = null;
+  if (port?.readable || port?.writable) {
+    try {
+      device.reader.releaseLock();
+      device.writer.releaseLock();
+      await port.close();
+    } catch (error) {
+      console.warn("Couldn't close the port", error);
+    }
+  }
+  setState("disconnected");
+}
+
+// [DEV NOTE]: Call this from the browser's console to act like a device, for
+// example handleReceivedData("t1232AABB\r").
+function handleReceivedData(text) {
+  slcan.receive(text);
+}
+
+// ---------------------------------------------------------------------------
+// Firmware
+// ---------------------------------------------------------------------------
+
+async function installFirmware() {
+  const bar = $("#install-progress .progress-bar");
+  const showProgress = (fraction) => {
+    const percent = Math.round(fraction * 100);
+    bar.style.width = `${percent}%`;
+    $("#install-progress").setAttribute("aria-valuenow", percent);
+    $("#status").textContent = `Installing firmware… ${percent}%`;
+  };
+
+  setState("upgrading");
+  showProgress(0);
+  slcan.reset();
+  device.error = null;
+  await device.flash(showProgress);
+  if (device.error || !device.isConnected()) {
+    console.error(device.error);
+    const reason = device.error?.message ?? "the connection was lost";
+    await handleClosed();
+    notify(`Installing the firmware failed: ${reason}. Connect and try again.`);
+    return;
+  }
+
+  // The new firmware can run at another rate than the old one
+  $("#serial-rate").value = "auto";
+  $("#serial-rate").dispatchEvent(new Event("change"));
+  await openChannel();
+  if (state === "connected") {
+    notify(`Firmware ${LATEST_FIRMWARE} is installed.`, { problem: false });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Traffic
+// ---------------------------------------------------------------------------
+
+const log = new FrameLog(LOG_CAPACITY);
+const latest = new LatestFrames();
+// While paused, what the views show: the log up to frame number `end`, and a
+// copy of the rows by ID. Frames are still stored.
+let paused = null;
+let frames_per_second = 0;
+let draw_requested = false;
+
+const log_view = new RowView(
+  $("#log"),
+  [
+    { title: "Time (s)", width: "10ch", className: "number" },
+    { title: "Direction", width: "9ch" },
+    { title: "ID", width: "8ch", className: "number" },
+    { title: "Length", width: "6ch", className: "number" },
+    { title: "Data", width: "minmax(23ch, 1fr)" },
+  ],
+  true
+);
+const id_view = new RowView(
+  $("#ids"),
+  [
+    { title: "ID", width: "8ch", className: "number" },
+    { title: "Direction", width: "9ch" },
+    { title: "Count", width: "9ch", className: "number" },
+    { title: "Per second", width: "10ch", className: "number" },
+    { title: "Length", width: "6ch", className: "number" },
+    { title: "Data", width: "minmax(23ch, 1fr)" },
+  ],
+  false
+);
+
+const idText = (frame) => toHex(frame.id, frame.extended ? 8 : 3);
+const directionText = (sent) => (sent ? "Sent" : "Received");
+const dataText = (frame) =>
+  frame.remote
+    ? "Remote request"
+    : frame.data.map((byte) => toHex(byte, 2)).join(" ");
+const secondsText = (time) => (time / 1000).toFixed(3);
+
+function addFrame(frame, sent) {
+  const time = performance.now();
+  log.add(frame, sent, time);
+  latest.add(frame, sent, time);
+  requestDraw();
+}
+
+function requestDraw() {
+  if (!draw_requested) {
+    draw_requested = true;
+    requestAnimationFrame(draw);
+  }
+}
+
+function draw() {
+  draw_requested = false;
+  const by_id = $("#view-ids").checked;
+  $("#log").hidden = by_id;
+  $("#ids").hidden = !by_id;
+
+  const end = paused ? paused.end : log.end;
+  // Pausing for long enough replaces every frame that was in view
+  const start = Math.min(log.start, end);
+  if (by_id) {
+    const rows = paused ? paused.rows : latest.rows;
+    id_view.draw(0, rows.length, (number) => {
+      const { frame, sent, count, per_second } = rows[number];
+      return {
+        cells: [
+          idText(frame),
+          directionText(sent),
+          count.toLocaleString("en"),
+          per_second.toFixed(per_second < 10 ? 1 : 0),
+          frame.length,
+          dataText(frame),
+        ],
+        sent,
+      };
+    });
+  } else {
+    log_view.draw(start, end, (number) => {
+      const frame = log.get(number);
+      return {
+        cells: [
+          secondsText(frame.time),
+          directionText(frame.sent),
+          idText(frame),
+          frame.length,
+          dataText(frame),
+        ],
+        sent: frame.sent,
+      };
+    });
+  }
+
+  const count = log.end - log.start;
+  const frames = count === 1 ? "frame" : "frames";
+  $("#counter").textContent = paused
+    ? `Paused, ${(log.end - paused.end).toLocaleString("en")} new`
+    : `${count.toLocaleString("en")} ${frames}, ` +
+      `${Math.round(frames_per_second).toLocaleString("en")} per second`;
+  $("#save").disabled = count === 0;
+  $("#latest").hidden = by_id || log_view.following || end === start;
+  $("#empty").hidden = end !== start;
+  $("#empty").textContent =
+    state === "connected"
+      ? "No frames yet. If other devices are sending, check that the CAN bit " +
+        "rate in Settings matches theirs."
+      : "Connect a CanOpener to watch CAN traffic.";
+}
+
+function togglePause() {
+  paused = paused
+    ? null
+    : { end: log.end, rows: latest.rows.map((row) => ({ ...row })) };
+  $("#pause").textContent = paused ? "Resume" : "Pause";
+  if (!paused) {
+    log_view.restart();
+  }
+  requestDraw();
+}
+
+function clearTraffic() {
+  log.clear();
+  latest.clear();
+  if (paused) {
+    paused = { end: log.end, rows: [] };
+  }
+  log_view.restart();
+  id_view.restart();
+  requestDraw();
+}
+
+/**
+ * Download the log as a CSV file. IDs start with 0x, so a spreadsheet doesn't
+ * read one like 1E5 as a number.
+ */
+function saveTraffic() {
+  const lines = ["time_s,direction,id,extended,remote,length,data\n"];
+  for (let number = log.start; number < log.end; number++) {
+    const frame = log.get(number);
+    const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
+    lines.push(
+      `${secondsText(frame.time)},${frame.sent ? "sent" : "received"},` +
+      `0x${idText(frame)},${frame.extended},${frame.remote},` +
+      `${frame.length},${data}\n`
+    );
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(lines, { type: "text/csv" }));
+  const now = new Date().toISOString().substring(0, 19).replaceAll(":", "-");
+  link.download = `can-log-${now}.csv`;
+  link.click();
+  // Not at once: the download reads it first
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+function measureRates() {
+  let last_time = performance.now();
+  let last_end = log.end;
+  setInterval(() => {
+    const now = performance.now();
+    const seconds = (now - last_time) / 1000;
+    frames_per_second = (log.end - last_end) / seconds;
+    latest.measure(seconds);
+    last_time = now;
+    last_end = log.end;
+    requestDraw();
+  }, 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+// ---------------------------------------------------------------------------
+
+/**
+ * @returns the bytes in text such as "11 22 33", "112233" or "1 2 3"
+ * @throws Error that tells the user what's wrong
+ */
+function parseBytes(text) {
+  const bytes = [];
+  for (const group of text.split(/[\s,]+/).filter((group) => group !== "")) {
+    if (!/^[0-9A-Fa-f]+$/.test(group)) {
+      throw new Error(`"${group}" isn't a hex number.`);
+    }
+    if (group.length > 2 && group.length % 2 !== 0) {
+      throw new Error(`"${group}" has half a byte. Use two digits per byte.`);
+    }
+    for (let i = 0; i < group.length; i += 2) {
+      bytes.push(parseInt(group.substring(i, i + 2), 16));
+    }
+  }
+  if (bytes.length > 8) {
+    throw new Error(`A frame holds 8 bytes at most. This is ${bytes.length}.`);
+  }
+  return bytes;
+}
+
+/**
+ * @throws Error that tells the user what's wrong
+ */
+function parseId(text, extended) {
+  const digits = text.trim().replace(/^0x/i, "");
+  if (digits === "") {
+    throw new Error("Enter an ID.");
+  }
+  if (!/^[0-9A-Fa-f]+$/.test(digits)) {
+    throw new Error("Use hex digits only: 0 to 9 and A to F.");
+  }
+  const id = parseInt(digits, 16);
+  if (!extended && id > 0x7ff) {
+    throw new Error("IDs above 7FF need \"Extended ID\".");
+  }
+  if (id > 0x1fffffff) {
+    throw new Error("The highest extended ID is 1FFFFFFF.");
+  }
+  return id;
+}
+
+function parseLength(text) {
+  const length = Number(text);
+  if (text === "" || !Number.isInteger(length) || length < 0 || length > 8) {
+    throw new Error("Use a number from 0 to 8.");
+  }
+  return length;
+}
+
+/**
+ * Read a field, and show what's wrong with it under the field
+ *
+ * @returns the value, or null if it's wrong
+ */
+function checkField(selector, parse) {
+  const field = $(selector);
+  try {
+    const value = parse(field.value);
+    field.classList.remove("is-invalid");
+    return value;
+  } catch (error) {
+    field.classList.add("is-invalid");
+    $(`${selector}-error`).textContent = error.message;
+    return null;
+  }
+}
+
+/**
+ * @returns the frame in the form, or null if a field is wrong. The first wrong
+ * field gets the focus.
+ */
+function readForm() {
+  const extended = $("#extended").checked;
+  const remote = $("#remote").checked;
+  const id = checkField("#message-id", (text) => parseId(text, extended));
+  const data = remote ? [] : checkField("#data", parseBytes);
+  const length = remote ? checkField("#length", parseLength) : data?.length;
+  if (id === null || data === null || length === null) {
+    $("#send-form .is-invalid").focus();
+    return null;
+  }
+  return { id, extended, remote, length, data };
+}
+
+function fillForm(frame, name) {
+  $("#message-id").value = idText(frame);
+  $("#extended").checked = frame.extended;
+  $("#remote").checked = frame.remote;
+  $("#data").value = frame.remote ? "" : dataText(frame);
+  $("#length").value = frame.length;
+  $("#name").value = name;
+  showDataOrLength();
+  for (const field of document.querySelectorAll("#send-form .is-invalid")) {
+    field.classList.remove("is-invalid");
+  }
+}
+
+function showDataOrLength() {
+  const remote = $("#remote").checked;
+  $("#data-group").hidden = remote;
+  $("#length-group").hidden = !remote;
+}
+
+async function sendFrame(frame) {
+  const { status } = await slcan.command(encodeFrame(frame), {
+    onAccepted: () => addFrame(frame, true),
+  });
+  if (status === "refused") {
+    beep();
+    notify(`CanOpener refused the message with ID ${idText(frame)}.`);
+  } else if (status === "no answer" && state === "connected") {
+    notify("The CanOpener didn't answer. The message may not have been sent.");
+  }
+}
+
+// Each is { name, frame }, where `frame` is what encodeFrame() returns
+let saved_messages = storage.read("messages", []);
+
+/**
+ * Save the form's message. It replaces a saved message with the same name, or
+ * without a name, the same frame.
+ */
+function saveMessage() {
+  const frame = readForm();
+  if (!frame) {
+    return;
+  }
+  const message = { name: $("#name").value.trim(), frame: encodeFrame(frame) };
+  const index = saved_messages.findIndex((other) =>
+    message.name
+      ? other.name === message.name
+      : !other.name && other.frame === message.frame
+  );
+  if (index === -1) {
+    saved_messages.push(message);
+  } else {
+    saved_messages[index] = message;
+  }
+  storage.write("messages", saved_messages);
+  showSavedMessages();
+}
+
+function showSavedMessages() {
+  $("#saved-empty").hidden = saved_messages.length > 0;
+  $("#saved").replaceChildren(
+    ...saved_messages.map((message) => {
+      const frame = decodeFrame(message.frame);
+      const summary = `${idText(frame)}  ${dataText(frame)}`;
+      const label = message.name || summary;
+
+      const send = document.createElement("button");
+      send.type = "button";
+      send.className = "send btn btn-success btn-sm";
+      send.textContent = "Send";
+      send.setAttribute("aria-label", `Send ${label}`);
+      send.disabled = state !== "connected";
+      send.addEventListener("click", () => sendFrame(frame));
+
+      const text = document.createElement("button");
+      text.type = "button";
+      text.className = "message";
+      text.title = "Edit";
+      text.textContent = message.name;
+      const frame_text = document.createElement("span");
+      frame_text.className = "frame-text";
+      frame_text.textContent = summary;
+      text.append(frame_text);
+      text.addEventListener("click", () => fillForm(frame, message.name));
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn-close btn-sm";
+      remove.setAttribute("aria-label", `Delete ${label}`);
+      remove.addEventListener("click", () => {
+        if (confirm(`Delete "${label}"?`)) {
+          saved_messages = saved_messages.filter((other) => other !== message);
+          storage.write("messages", saved_messages);
+          showSavedMessages();
+        }
+      });
+
+      const item = document.createElement("li");
+      item.append(send, text, remove);
+      return item;
+    })
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+function restoreSettings() {
+  for (const selector of ["#can-rate", "#serial-rate", "#custom-rate"]) {
+    const field = $(selector);
+    const key = selector.substring(1);
+    field.value = storage.read(key, field.value);
+    field.addEventListener("change", () => storage.write(key, field.value));
+  }
+  const mute = $("#mute");
+  mute.checked = storage.read("mute", false);
+  mute.addEventListener("change", () => storage.write("mute", mute.checked));
+
+  const showCustomRate = () => {
+    $("#custom-rate").hidden = $("#serial-rate").value !== "custom";
+  };
+  $("#serial-rate").addEventListener("change", showCustomRate);
+  showCustomRate();
+}
+
+function start() {
+  restoreSettings();
+  $("#install").textContent = `Install firmware ${LATEST_FIRMWARE}`;
+  showDataOrLength();
+  showSavedMessages();
+  setState("disconnected");
+  measureRates();
+
+  // SerialDevice disconnects by itself when reading fails
+  device.onDisconnect(handleLost);
+  if ("serial" in navigator) {
+    // The port was unplugged
+    navigator.serial.addEventListener("disconnect", (event) => {
+      if (event.target === device.port) {
+        device.port = null;
+        handleLost();
+      }
+    });
+  } else {
+    $("#connect").disabled = true;
+    $("#status").textContent =
+      "This browser can't use serial ports. Try Chrome or Edge on a computer.";
+  }
+  window.addEventListener("beforeunload", (event) => {
+    if (state === "upgrading") {
+      event.preventDefault();
+    }
+  });
+
+  $("#connect").addEventListener("click", () =>
+    state === "disconnected" ? connect() : disconnect()
+  );
+  $("#install").addEventListener("click", installFirmware);
+
+  $("#view-log").addEventListener("change", requestDraw);
+  $("#view-ids").addEventListener("change", requestDraw);
+  $("#pause").addEventListener("click", togglePause);
+  $("#clear").addEventListener("click", clearTraffic);
+  $("#save").addEventListener("click", saveTraffic);
+  $("#latest").addEventListener("click", () => {
+    log_view.restart();
+    requestDraw();
+  });
+  for (const view of [$("#log"), $("#ids")]) {
+    view.addEventListener("scroll", requestDraw);
+    new ResizeObserver(requestDraw).observe(view);
+  }
+
+  $("#send-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const frame = state === "connected" ? readForm() : null;
+    if (frame) {
+      sendFrame(frame);
+    }
+  });
+  $("#save-message").addEventListener("click", saveMessage);
+  $("#remote").addEventListener("change", showDataOrLength);
+  // Check a field as the user types, once it has something in it
+  const checkId = () => {
+    if ($("#message-id").value !== "") {
+      checkField("#message-id", (text) => parseId(text, $("#extended").checked));
+    }
+  };
+  $("#message-id").addEventListener("input", checkId);
+  $("#extended").addEventListener("change", checkId);
+  $("#data").addEventListener("input", () => checkField("#data", parseBytes));
+  $("#length").addEventListener("input", () =>
+    checkField("#length", parseLength)
+  );
+}
+
+start();
