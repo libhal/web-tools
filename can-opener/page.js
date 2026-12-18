@@ -18,12 +18,28 @@ const FAST_SERIAL_RATE = 2000000;
 // Firmware before 1.0 runs at this rate
 const OLD_SERIAL_RATE = 115200;
 
+// Bits per second for each choice of CAN bit rate
+const CAN_BIT_RATES = {
+  S0: 10000,
+  S1: 20000,
+  S2: 50000,
+  S3: 100000,
+  S4: 125000,
+  S5: 250000,
+  S6: 500000,
+  S7: 800000,
+  S8: 1000000,
+};
+
 // The firmware that StmDevice.flash() installs, and its answer to `V`
 const LATEST_FIRMWARE = "1.0.0";
 const LATEST_FIRMWARE_ANSWER = "V0010";
 
 // Over a minute of a full 1 Mbit/s bus, in about 10 MB
 const LOG_CAPACITY = 500000;
+
+// How long the bus load graph goes back, in milliseconds
+const GRAPH_DURATION = 10 * 60 * 1000;
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -380,8 +396,13 @@ async function installFirmware() {
 
 const log = new FrameLog(LOG_CAPACITY);
 const latest = new LatestFrames();
+// The bus load each second, as `{ time, percent }`. `percent` is null once after
+// disconnecting.
+let load_samples = [];
+// Bits on the bus since the last sample
+let bus_bits = 0;
 // While paused, what the views show: the log up to frame number `end`, and a
-// copy of the rows by ID. Frames are still stored.
+// copy of the rows by ID and the bus load. Frames are still stored.
 let paused = null;
 let frames_per_second = 0;
 let draw_requested = false;
@@ -410,6 +431,8 @@ const id_view = new RowView(
   false
 );
 
+const graph = new LoadGraph($("#graph canvas"));
+
 const idText = (frame) => toHex(frame.id, frame.extended ? 8 : 3);
 const directionText = (sent) => (sent ? "Sent" : "Received");
 const dataText = (frame) =>
@@ -422,6 +445,7 @@ function addFrame(frame, sent) {
   const time = performance.now();
   log.add(frame, sent, time);
   latest.add(frame, sent, time);
+  bus_bits += frameBits(frame);
   requestDraw();
 }
 
@@ -492,20 +516,28 @@ function draw() {
 function togglePause() {
   paused = paused
     ? null
-    : { end: log.end, rows: latest.rows.map((row) => ({ ...row })) };
+    : {
+        end: log.end,
+        rows: latest.rows.map((row) => ({ ...row })),
+        load_samples: [...load_samples],
+      };
   $("#pause").textContent = paused ? "Resume" : "Pause";
   if (!paused) {
     log_view.restart();
   }
+  drawGraph();
   requestDraw();
 }
 
 function clearTraffic() {
   log.clear();
   latest.clear();
+  load_samples = [];
+  bus_bits = 0;
   if (paused) {
-    paused = { end: log.end, rows: [] };
+    paused = { end: log.end, rows: [], load_samples: [] };
   }
+  drawGraph();
   log_view.restart();
   id_view.restart();
   requestDraw();
@@ -529,6 +561,46 @@ function saveTraffic() {
   downloadCsv("can-log", lines);
 }
 
+const shownLoadSamples = () => paused?.load_samples ?? load_samples;
+
+/**
+ * Draw the bus load, if its graph is open
+ */
+function drawGraph() {
+  const open = $("#show-graph").checked;
+  $("#graph").hidden = !open;
+  if (open) {
+    const samples = shownLoadSamples();
+    const percent = samples.at(-1)?.percent;
+    $("#load").textContent = percent == null ? "–" : `${percent.toFixed(1)}%`;
+    graph.draw(samples);
+  }
+}
+
+/**
+ * Add the bus load since the last sample
+ *
+ * @param time - the current time
+ * @param seconds - time since the last sample
+ */
+function sampleLoad(time, seconds) {
+  if (state === "connected" || bus_bits > 0) {
+    // Frames arrive in bunches, so a full bus can seem to go a bit over 100%
+    const bits_per_second = CAN_BIT_RATES[$("#can-rate").value];
+    const percent = (bus_bits / seconds / bits_per_second) * 100;
+    load_samples.push({ time, percent: Math.min(percent, 100) });
+  } else if (load_samples.length > 0 && load_samples.at(-1).percent !== null) {
+    load_samples.push({ time, percent: null });
+  }
+  bus_bits = 0;
+  while (load_samples[0]?.time < time - GRAPH_DURATION) {
+    load_samples.shift();
+  }
+  if (!paused) {
+    drawGraph();
+  }
+}
+
 function measureRates() {
   let last_time = performance.now();
   let last_end = log.end;
@@ -537,6 +609,7 @@ function measureRates() {
     const seconds = (now - last_time) / 1000;
     frames_per_second = (log.end - last_end) / seconds;
     latest.measure(seconds);
+    sampleLoad(now, seconds);
     last_time = now;
     last_end = log.end;
     requestDraw();
@@ -837,6 +910,12 @@ function restoreSettings() {
   const mute = $("#mute");
   mute.checked = storage.read("mute", false);
   mute.addEventListener("change", () => storage.write("mute", mute.checked));
+  const show_graph = $("#show-graph");
+  show_graph.checked = storage.read("graph", false);
+  show_graph.addEventListener("change", () => {
+    storage.write("graph", show_graph.checked);
+    drawGraph();
+  });
 
   const showCustomRate = () => {
     $("#custom-rate").hidden = $("#serial-rate").value !== "custom";
@@ -851,6 +930,7 @@ function start() {
   showDataOrLength();
   showSavedMessages();
   setState("disconnected");
+  drawGraph();
   measureRates();
 
   // SerialDevice disconnects by itself when reading fails
