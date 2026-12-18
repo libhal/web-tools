@@ -38,6 +38,11 @@ const LATEST_FIRMWARE_ANSWER = "V0010";
 // Over a minute of a full 1 Mbit/s bus, in about 10 MB
 const LOG_CAPACITY = 500000;
 
+// Milliseconds between repeats of a saved message
+const DEFAULT_PERIOD = 100;
+const MIN_PERIOD = 5;
+const MAX_PERIOD = 60000;
+
 // How long the bus load graph goes back, in milliseconds
 const GRAPH_DURATION = 10 * 60 * 1000;
 
@@ -173,9 +178,10 @@ function setState(new_state) {
   $("#run-test").disabled = state !== "connected";
   if (state !== "connected") {
     load_test?.stop();
+    stopRepeats();
   }
-  for (const button of document.querySelectorAll("#saved .send")) {
-    button.disabled = state !== "connected";
+  for (const field of document.querySelectorAll("#saved .send, #saved .repeat")) {
+    field.disabled = state !== "connected";
   }
 
   $("#connection-settings").disabled = state !== "disconnected";
@@ -315,6 +321,7 @@ async function openChannel() {
 async function disconnect() {
   disconnecting = true;
   load_test?.stop();
+  stopRepeats();
   if (state === "connected") {
     // Leave the bus, so the device doesn't go on acknowledging messages
     await slcan.command("C", { timeout: 200 });
@@ -866,8 +873,61 @@ function showTestRunning() {
   $("#load-test .fields").disabled = load_test.running;
 }
 
-// Each is { name, frame }, where `frame` is what encodeFrame() returns
+// Each is { name, frame, period }, where `frame` is what encodeFrame() returns.
+// `period` is how often to repeat it in milliseconds, if the user chose that.
 let saved_messages = storage.read("messages", []);
+// The timer of each saved message that's repeating
+const repeats = new Map();
+
+const parsePeriod = (text) => parseWholeNumber(text, MIN_PERIOD, MAX_PERIOD);
+
+/**
+ * Send a saved message now, and then once every period
+ */
+function startRepeat(message) {
+  stopRepeat(message);
+  const frame = decodeFrame(message.frame);
+  const onAnswer = (status) => {
+    if (status === "accepted") {
+      addFrame(frame, true);
+    } else if (repeats.has(message)) {
+      stopRepeat(message);
+      showSavedMessages();
+      addError(status, frame);
+      const answer =
+        status === "refused" ? "refused it" : "stopped answering";
+      notify(
+        `Stopped repeating the message with ID ${idText(frame)}. The ` +
+        `CanOpener ${answer}.`
+      );
+    }
+  };
+  const send = () => {
+    // This can find that the CanOpener stopped answering, which stops the repeat
+    const unanswered = slcan.countUnanswered();
+    // This many of the longest messages fit in the CanOpener's 2 KB serial
+    // buffer. It's more than a load test uses, so that repeats go on during one.
+    if (repeats.has(message) && unanswered < 72) {
+      slcan.post([{ command: message.frame, onAnswer }]);
+    }
+  };
+  repeats.set(message, startTimer(send, message.period ?? DEFAULT_PERIOD));
+  send();
+}
+
+function stopRepeat(message) {
+  stopTimer(repeats.get(message));
+  repeats.delete(message);
+}
+
+function stopRepeats() {
+  if (repeats.size > 0) {
+    for (const message of [...repeats.keys()]) {
+      stopRepeat(message);
+    }
+    showSavedMessages();
+  }
+}
 
 function saveMessage() {
   const frame = readForm();
@@ -879,10 +939,11 @@ function saveMessage() {
 
 /**
  * Add a message to the saved ones. It replaces a saved message with the same
- * name, or without a name, the same frame.
+ * name, or without a name, the same frame. That one stops repeating, but keeps
+ * its period unless there's a new one.
  */
-function addMessage(name, frame) {
-  const message = { name, frame: encodeFrame(frame) };
+function addMessage(name, frame, period) {
+  const message = { name, frame: encodeFrame(frame), period };
   const index = saved_messages.findIndex((other) =>
     message.name
       ? other.name === message.name
@@ -891,6 +952,8 @@ function addMessage(name, frame) {
   if (index === -1) {
     saved_messages.push(message);
   } else {
+    stopRepeat(saved_messages[index]);
+    message.period ??= saved_messages[index].period;
     saved_messages[index] = message;
   }
 }
@@ -904,13 +967,13 @@ function storeMessages() {
  * Download the saved messages as a CSV file, with the same columns as the log's
  */
 function downloadMessages() {
-  const lines = ["name,id,extended,remote,length,data\n"];
+  const lines = ["name,id,extended,remote,length,data,repeat_ms\n"];
   for (const message of saved_messages) {
     const frame = decodeFrame(message.frame);
     const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
     lines.push(
       `${toCsvField(message.name)},0x${idText(frame)},${frame.extended},` +
-      `${frame.remote},${frame.length},${data}\n`
+      `${frame.remote},${frame.length},${data},${message.period ?? ""}\n`
     );
   }
   downloadCsv("can-messages", lines);
@@ -920,7 +983,7 @@ function downloadMessages() {
  * @param {string} text - a CSV file with a message in each row. Only the
  * columns `name` and `id` have to be there. `length` is for remote requests
  * only: other messages have the length of their data.
- * @returns an array of `{ name, frame }`
+ * @returns an array of `{ name, frame, period }`
  * @throws Error that tells the user what's wrong, and on which line
  */
 function parseMessages(text) {
@@ -942,6 +1005,7 @@ function parseMessages(text) {
   }
   return rows.map(({ line, fields }) => {
     const { name, id, extended = "", remote = "", length = "", data = "" } = fields;
+    const { repeat_ms = "" } = fields;
     try {
       const frame = {
         extended: parseFlag(extended, "extended"),
@@ -950,7 +1014,8 @@ function parseMessages(text) {
       frame.id = parseId(id, frame.extended);
       frame.data = frame.remote ? [] : parseBytes(data);
       frame.length = frame.remote ? parseLength(length || "0") : frame.data.length;
-      return { name, frame };
+      const period = repeat_ms === "" ? undefined : parsePeriod(repeat_ms);
+      return { name, frame, period };
     } catch (error) {
       throw new Error(`Line ${line}: ${error.message}`);
     }
@@ -968,14 +1033,49 @@ async function loadMessages(file) {
     notify(`Couldn't load ${file.name}. ${error.message}`);
     return;
   }
-  for (const { name, frame } of messages) {
-    addMessage(name, frame);
+  for (const { name, frame, period } of messages) {
+    addMessage(name, frame, period);
   }
   storeMessages();
   const count = messages.length;
   notify(`Loaded ${count} ${count === 1 ? "message" : "messages"}.`, {
     problem: false,
   });
+}
+
+/**
+ * @returns the line under a saved message, which repeats it
+ */
+function makeRepeatControls(message, label) {
+  const controls = $("#repeat-template").content.cloneNode(true);
+  const repeat = controls.querySelector(".repeat");
+  repeat.checked = repeats.has(message);
+  repeat.disabled = state !== "connected";
+  repeat.setAttribute("aria-label", `Repeat ${label}`);
+  repeat.addEventListener("change", () =>
+    repeat.checked ? startRepeat(message) : stopRepeat(message)
+  );
+
+  const period = controls.querySelector(".period");
+  const problem = controls.querySelector(".invalid-feedback");
+  period.value = message.period ?? DEFAULT_PERIOD;
+  period.setAttribute("aria-label", `Milliseconds between repeats of ${label}`);
+  period.addEventListener("change", () => {
+    try {
+      message.period = parsePeriod(period.value);
+      period.classList.remove("is-invalid");
+    } catch (error) {
+      problem.textContent = `${error.message} It's still ` +
+        `${message.period ?? DEFAULT_PERIOD}.`;
+      period.classList.add("is-invalid");
+      return;
+    }
+    storage.write("messages", saved_messages);
+    if (repeats.has(message)) {
+      startRepeat(message);
+    }
+  });
+  return controls;
 }
 
 function showSavedMessages() {
@@ -1012,13 +1112,14 @@ function showSavedMessages() {
       remove.setAttribute("aria-label", `Delete ${label}`);
       remove.addEventListener("click", () => {
         if (confirm(`Delete "${label}"?`)) {
+          stopRepeat(message);
           saved_messages = saved_messages.filter((other) => other !== message);
           storeMessages();
         }
       });
 
       const item = document.createElement("li");
-      item.append(send, text, remove);
+      item.append(send, text, remove, makeRepeatControls(message, label));
       return item;
     })
   );
