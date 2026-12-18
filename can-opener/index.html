@@ -37,11 +37,41 @@
         </div>
         <input type="checkbox" class="btn-check" id="show-graph" autocomplete="off" />
         <label class="btn btn-outline-primary btn-sm" for="show-graph">Graph</label>
+        <input type="checkbox" class="btn-check" id="show-load-test" autocomplete="off" />
+        <label class="btn btn-outline-primary btn-sm" for="show-load-test">Load test</label>
         <button type="button" class="btn btn-outline-primary btn-sm" id="pause">Pause</button>
         <button type="button" class="btn btn-outline-primary btn-sm" id="clear">Clear</button>
         <button type="button" class="btn btn-outline-primary btn-sm" id="save" disabled>Save as CSV</button>
         <div id="counter"><span id="error-count"></span> <span id="frame-count"></span></div>
       </div>
+      <form id="load-test" novalidate autocomplete="off" hidden>
+        <p><b>Keeps the bus busy to see how your devices cope.</b> Other messages can be late or lost, so don't use it
+          where that could move or damage something.</p>
+        <fieldset class="fields">
+          <div>
+            <label class="form-label mb-1" for="test-percent">Bus load (%)</label>
+            <input class="form-control form-control-sm" type="number" id="test-percent" min="1" max="100" value="50"
+              aria-describedby="test-percent-error" />
+            <div class="invalid-feedback" id="test-percent-error"></div>
+          </div>
+          <div>
+            <label class="form-label mb-1" for="test-id">ID (hex)</label>
+            <input class="form-control form-control-sm hex" type="text" id="test-id" value="7FF" spellcheck="false"
+              aria-describedby="test-id-error" />
+            <div class="invalid-feedback" id="test-id-error"></div>
+          </div>
+          <div>
+            <label class="form-label mb-1" for="test-seconds">Stop after (s)</label>
+            <input class="form-control form-control-sm" type="number" id="test-seconds" min="1" max="600" value="10"
+              aria-describedby="test-seconds-error" />
+            <div class="invalid-feedback" id="test-seconds-error"></div>
+          </div>
+        </fieldset>
+        <div class="run">
+          <button type="submit" class="btn btn-primary btn-sm" id="run-test" disabled>Start</button>
+          <span id="test-result" role="status"></span>
+        </div>
+      </form>
       <div id="graph" hidden>
         <div class="graph-header">
           <h2>Bus load: <span id="load"></span></h2>
@@ -202,6 +232,18 @@
               acknowledges it, the CanOpener drops it without an error.</li>
           </ul>
 
+          <h3>Test a busy bus</h3>
+          <p><b>Load test</b> sends messages with one ID until the bus is as busy as you choose. The data starts with a
+            4-byte counter, so a receiver can tell whether it missed any.</p>
+          <ul>
+            <li>7FF is the lowest priority of the standard IDs, so other messages go first. Don't pick an ID that one of
+              your devices reacts to.</li>
+            <li>A CanOpener can send about 6,000 messages a second. That's about 70% of a 1 Mbit/s bus, so use a slower bit
+              rate to fill the bus completely.</li>
+            <li>This page only knows what the CanOpener accepted. To see what reached the bus, watch it with a second
+              CanOpener.</li>
+          </ul>
+
           <h3>Save and share messages</h3>
           <p><b>Save message</b> keeps a message in this browser. Click a saved one to edit it. To share your messages,
             save them as a CSV file, which another person can load. You can also write one yourself:</p>
@@ -252,6 +294,8 @@ Ask for 4 bytes,200,false,true,4,</pre>
   <script src="slcan.js"></script>
   <script src="csv.js"></script>
   <script src="graph.js"></script>
+  <script src="timers.js"></script>
+  <script src="load-test.js"></script>
   <script src="traffic.js"></script>
   <script src="page.js"></script>
 </body>

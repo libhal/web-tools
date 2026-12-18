@@ -170,6 +170,10 @@ function setState(new_state) {
   connect.classList.toggle("btn-danger", open);
   connect.disabled = busy;
   $("#send").disabled = state !== "connected";
+  $("#run-test").disabled = state !== "connected";
+  if (state !== "connected") {
+    load_test?.stop();
+  }
   for (const button of document.querySelectorAll("#saved .send")) {
     button.disabled = state !== "connected";
   }
@@ -310,6 +314,7 @@ async function openChannel() {
 
 async function disconnect() {
   disconnecting = true;
+  load_test?.stop();
   if (state === "connected") {
     // Leave the bus, so the device doesn't go on acknowledging messages
     await slcan.command("C", { timeout: 200 });
@@ -434,6 +439,9 @@ const id_view = new RowView(
   false
 );
 
+// The last load test, or null
+let load_test = null;
+
 const graph = new LoadGraph($("#graph canvas"));
 
 const idText = (frame) => toHex(frame.id, frame.extended ? 8 : 3);
@@ -524,6 +532,14 @@ function draw() {
         color: isError(kind) ? "error" : kind === "sent" ? "sent" : "",
       };
     });
+  }
+
+  if (load_test) {
+    // Also after it stops: the last answers arrive a bit later
+    const { count, elapsed, percent } = load_test;
+    $("#test-result").textContent =
+      `Sent ${count.toLocaleString("en")} messages in ` +
+      `${(elapsed / 1000).toFixed(1)} s, a load of ${percent.toFixed(0)}%`;
   }
 
   const rows = log.end - log.start;
@@ -790,6 +806,66 @@ async function sendFrame(frame) {
   }
 }
 
+/**
+ * @returns the number in a field's text
+ * @throws Error that tells the user what's wrong
+ */
+function parseWholeNumber(text, min, max) {
+  const number = Number(text);
+  if (text === "" || !Number.isInteger(number) || number < min || number > max) {
+    throw new Error(`Use ${min} to ${max}.`);
+  }
+  return number;
+}
+
+function startLoadTest() {
+  const percent = checkField("#test-percent", (text) =>
+    parseWholeNumber(text, 1, 100)
+  );
+  const id = checkField("#test-id", (text) => parseId(text, true));
+  const seconds = checkField("#test-seconds", (text) =>
+    parseWholeNumber(text, 1, 600)
+  );
+  if (percent === null || id === null || seconds === null) {
+    $("#load-test .is-invalid").focus();
+    return;
+  }
+
+  load_test = new LoadTest(slcan, {
+    id,
+    percent,
+    duration: seconds * 1000,
+    can_rate: CAN_BIT_RATES[$("#can-rate").value],
+    serial_rate: device.baudRate,
+    onSent: (frame) => addFrame(frame, true),
+    onStopped: (frame, status) => {
+      showTestRunning();
+      requestDraw();
+      if (frame) {
+        addError(status, frame);
+        notify(
+          status === "refused"
+            ? "The load test stopped. The CanOpener refused a message."
+            : "The load test stopped. The CanOpener stopped answering."
+        );
+      }
+    },
+  });
+  // To see the load
+  $("#show-graph").checked = true;
+  drawGraph();
+  load_test.start();
+  showTestRunning();
+}
+
+function showTestRunning() {
+  const button = $("#run-test");
+  button.textContent = load_test.running ? "Stop" : "Start";
+  button.classList.toggle("btn-danger", load_test.running);
+  button.classList.toggle("btn-primary", !load_test.running);
+  $("#load-test .fields").disabled = load_test.running;
+}
+
 // Each is { name, frame }, where `frame` is what encodeFrame() returns
 let saved_messages = storage.read("messages", []);
 
@@ -1033,6 +1109,19 @@ function start() {
     const frame = state === "connected" ? readForm() : null;
     if (frame) {
       sendFrame(frame);
+    }
+  });
+  $("#show-load-test").addEventListener("change", (event) => {
+    $("#load-test").hidden = !event.target.checked;
+    // Its Stop button is gone too
+    load_test?.stop();
+  });
+  $("#load-test").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (load_test?.running) {
+      load_test.stop();
+    } else if (state === "connected") {
+      startLoadTest();
     }
   });
   $("#save-message").addEventListener("click", saveMessage);
