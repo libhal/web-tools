@@ -359,8 +359,9 @@ async function installFirmware() {
   await device.flash(showProgress);
   if (device.error || !device.isConnected()) {
     console.error(device.error);
+    const reason = device.error?.message ?? "the connection was lost";
     await handleClosed();
-    notify("Installing the firmware failed. Connect and try again.");
+    notify(`Installing the firmware failed: ${reason}. Connect and try again.`);
     return;
   }
 
