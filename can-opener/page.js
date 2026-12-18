@@ -163,7 +163,7 @@ function setState(new_state) {
   const install = $("#install");
   install.disabled = !open;
   install.classList.toggle("btn-primary", update !== "");
-  install.classList.toggle("btn-outline-secondary", update === "");
+  install.classList.toggle("btn-outline-primary", update === "");
   $("#install-progress").hidden = state !== "upgrading";
   if (state === "connected") {
     $("#firmware-version").textContent =

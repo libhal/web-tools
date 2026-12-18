@@ -10,6 +10,12 @@ body {
   height: 100dvh;
 }
 
+/* Grey is only for buttons that can't be used right now */
+.btn-outline-primary {
+  --bs-btn-disabled-color: var(--bs-secondary);
+  --bs-btn-disabled-border-color: var(--bs-secondary);
+}
+
 /* Top bar */
 
 .top-bar {
