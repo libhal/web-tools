@@ -18,55 +18,89 @@
 // Also in style.css
 const ROW_HEIGHT = 22;
 
+// What a row of the log can be. The ones after "sent" are errors: messages that
+// the device refused or didn't answer, and errors without a message.
+const ROW_KINDS = [
+  "received",
+  "sent",
+  "refused",
+  "no answer",
+  "error",
+  "disconnected",
+];
+const isError = (kind) => ROW_KINDS.indexOf(kind) > ROW_KINDS.indexOf("sent");
+
 /**
- * The last `capacity` frames, in fixed memory. Each frame has a number, which
- * counts up from 0 and stays the same when older frames are dropped.
+ * The last `capacity` frames and errors, in fixed memory. Each has a number,
+ * which counts up from 0 and stays the same when older ones are dropped.
  */
 class FrameLog {
   static #EXTENDED = 0b0001_0000;
   static #REMOTE = 0b0010_0000;
-  static #SENT = 0b0100_0000;
+  static #NO_FRAME = 0b0100_0000;
   static #LENGTH = 0b0000_1111;
 
   constructor(capacity) {
     this.capacity = capacity;
-    // The frames stored are numbers `start` to `end - 1`
+    // The rows stored are numbers `start` to `end - 1`
     this.start = 0;
     this.end = 0;
+    // How many of them are errors
+    this.errors = 0;
     this.times = new Float64Array(capacity);
     this.ids = new Uint32Array(capacity);
     this.info = new Uint8Array(capacity);
+    this.kinds = new Uint8Array(capacity);
     this.data = new Uint8Array(capacity * 8);
   }
 
-  add(frame, sent, time) {
+  /**
+   * @param frame - the frame, or null for an error without one
+   * @param {string} kind - one of ROW_KINDS
+   * @param time - when it happened, in milliseconds
+   */
+  add(frame, kind, time) {
     const slot = this.end % this.capacity;
+    if (this.end - this.start === this.capacity) {
+      this.errors -= isError(ROW_KINDS[this.kinds[slot]]) ? 1 : 0;
+      this.start++;
+    }
+    this.errors += isError(kind) ? 1 : 0;
     this.times[slot] = time;
-    this.ids[slot] = frame.id;
-    this.info[slot] =
-      frame.length |
-      (frame.extended ? FrameLog.#EXTENDED : 0) |
-      (frame.remote ? FrameLog.#REMOTE : 0) |
-      (sent ? FrameLog.#SENT : 0);
-    this.data.set(frame.data, slot * 8);
+    this.kinds[slot] = ROW_KINDS.indexOf(kind);
+    if (frame) {
+      this.ids[slot] = frame.id;
+      this.info[slot] =
+        frame.length |
+        (frame.extended ? FrameLog.#EXTENDED : 0) |
+        (frame.remote ? FrameLog.#REMOTE : 0);
+      this.data.set(frame.data, slot * 8);
+    } else {
+      this.info[slot] = FrameLog.#NO_FRAME;
+    }
     this.end++;
-    this.start = Math.max(this.start, this.end - this.capacity);
   }
 
   clear() {
     this.start = this.end;
+    this.errors = 0;
   }
 
   /**
-   * @param number - a frame's number, from `start` to `end - 1`
-   * @returns the frame, with two more members: `sent` and `time`
+   * @param number - a row's number, from `start` to `end - 1`
+   * @returns `{ kind, time, frame }`
    */
   get(number) {
     const slot = number % this.capacity;
     const info = this.info[slot];
+    const kind = ROW_KINDS[this.kinds[slot]];
+    const time = this.times[slot];
+    if ((info & FrameLog.#NO_FRAME) !== 0) {
+      return { kind, time, frame: null };
+    }
     const length = info & FrameLog.#LENGTH;
     const remote = (info & FrameLog.#REMOTE) !== 0;
-    return {
+    const frame = {
       id: this.ids[slot],
       extended: (info & FrameLog.#EXTENDED) !== 0,
       remote,
@@ -74,9 +108,8 @@ class FrameLog {
       data: Array.from(
         this.data.subarray(slot * 8, slot * 8 + (remote ? 0 : length))
       ),
-      sent: (info & FrameLog.#SENT) !== 0,
-      time: this.times[slot],
     };
+    return { kind, time, frame };
   }
 }
 
@@ -199,7 +232,8 @@ class RowView {
   /**
    * @param first - number of the first row
    * @param end - number after the last row
-   * @param describe - function from a row's number to `{ cells, sent }`
+   * @param describe - function from a row's number to `{ cells, color }`.
+   * `color` is "sent", "error" or an empty string.
    */
   draw(first, end, describe) {
     const element = this.element;
@@ -229,8 +263,9 @@ class RowView {
       if (row.hidden) {
         return;
       }
-      const { cells, sent } = describe(first + top + i);
-      row.classList.toggle("sent", sent);
+      const { cells, color } = describe(first + top + i);
+      row.classList.toggle("sent", color === "sent");
+      row.classList.toggle("error", color === "error");
       cells.forEach((text, column) => {
         row.children[column].textContent = text;
       });
