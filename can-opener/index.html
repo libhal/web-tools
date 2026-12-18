@@ -43,7 +43,10 @@
         <div id="counter">0 frames</div>
       </div>
       <div id="graph" hidden>
-        <h2>Bus load: <span id="load"></span></h2>
+        <div class="graph-header">
+          <h2>Bus load: <span id="load"></span></h2>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="save-graph">Save graph data</button>
+        </div>
         <div class="canvas-area"><canvas role="img" aria-label="Bus load over time"></canvas></div>
       </div>
       <div class="rows-area">
@@ -182,7 +185,8 @@
             <li><b>Log</b> lists every message, oldest first. Scroll up to stop following new ones.</li>
             <li><b>By ID</b> has one row for each ID, with its latest data and how often it arrives.</li>
             <li><b>Graph</b> shows how much of the bus's time is in use, over the last 10 minutes. It counts the messages
-              that this page receives and sends.</li>
+              that this page receives and sends. <b>Save graph data</b> downloads its points as a CSV file, to open in a
+              spreadsheet.</li>
             <li><b>Pause</b> holds the view still. Messages are still recorded.</li>
             <li><b>Save as CSV</b> downloads the log, which keeps the last 500,000 messages.</li>
           </ul>
