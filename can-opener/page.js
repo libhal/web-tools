@@ -86,14 +86,14 @@ let audio_context = null;
 let last_beep = -Infinity;
 
 /**
- * Play a short beep, at most twice a second. Does nothing if "Mute" is on, or
- * if the user hasn't interacted with the page yet: browsers block sound until
- * then.
+ * Play a short beep, at most twice a second. Does nothing unless "Beep on
+ * errors" is on, or if the user hasn't interacted with the page yet: browsers
+ * block sound until then.
  */
 function beep() {
   const now = performance.now();
   if (
-    $("#mute").checked ||
+    !$("#beep").checked ||
     !navigator.userActivation.hasBeenActive ||
     now - last_beep < 500
   ) {
@@ -119,7 +119,7 @@ const slcan = new Slcan(
   (text) => device.write(text),
   (frame) => addFrame(frame, false),
   () => {
-    beep();
+    addError("error");
     notify("CanOpener reported an error.");
   }
 );
@@ -324,6 +324,7 @@ async function disconnect() {
  */
 async function handleLost() {
   if (open_port && state !== "upgrading" && !disconnecting) {
+    addError("disconnected");
     await handleClosed();
     notify("The connection to the CanOpener was lost.");
   }
@@ -404,6 +405,8 @@ let bus_bits = 0;
 // While paused, what the views show: the log up to frame number `end`, and a
 // copy of the rows by ID and the bus load. Frames are still stored.
 let paused = null;
+// Every frame so far, also the cleared ones
+let frame_total = 0;
 let frames_per_second = 0;
 let draw_requested = false;
 
@@ -434,7 +437,20 @@ const id_view = new RowView(
 const graph = new LoadGraph($("#graph canvas"));
 
 const idText = (frame) => toHex(frame.id, frame.extended ? 8 : 3);
-const directionText = (sent) => (sent ? "Sent" : "Received");
+// The text for each kind of row
+const DIRECTIONS = {
+  received: "Received",
+  sent: "Sent",
+  refused: "Refused",
+  "no answer": "No answer",
+  error: "Error",
+  disconnected: "Error",
+};
+// Shown as the data of an error without a message
+const ERROR_TEXTS = {
+  error: "The CanOpener reported an error",
+  disconnected: "The connection was lost",
+};
 const dataText = (frame) =>
   frame.remote
     ? "Remote request"
@@ -443,9 +459,22 @@ const secondsText = (time) => (time / 1000).toFixed(3);
 
 function addFrame(frame, sent) {
   const time = performance.now();
-  log.add(frame, sent, time);
+  log.add(frame, sent ? "sent" : "received", time);
   latest.add(frame, sent, time);
   bus_bits += frameBits(frame);
+  frame_total++;
+  requestDraw();
+}
+
+/**
+ * Add an error to the log, and beep if the user wants that
+ *
+ * @param {string} kind - one of ROW_KINDS
+ * @param frame - the message that it's about, if any
+ */
+function addError(kind, frame = null) {
+  log.add(frame, kind, performance.now());
+  beep();
   requestDraw();
 }
 
@@ -472,38 +501,43 @@ function draw() {
       return {
         cells: [
           idText(frame),
-          directionText(sent),
+          DIRECTIONS[sent ? "sent" : "received"],
           count.toLocaleString("en"),
           per_second.toFixed(per_second < 10 ? 1 : 0),
           frame.length,
           dataText(frame),
         ],
-        sent,
+        color: sent ? "sent" : "",
       };
     });
   } else {
     log_view.draw(start, end, (number) => {
-      const frame = log.get(number);
+      const { kind, time, frame } = log.get(number);
       return {
         cells: [
-          secondsText(frame.time),
-          directionText(frame.sent),
-          idText(frame),
-          frame.length,
-          dataText(frame),
+          secondsText(time),
+          DIRECTIONS[kind],
+          frame ? idText(frame) : "",
+          frame ? frame.length : "",
+          frame ? dataText(frame) : ERROR_TEXTS[kind],
         ],
-        sent: frame.sent,
+        color: isError(kind) ? "error" : kind === "sent" ? "sent" : "",
       };
     });
   }
 
-  const count = log.end - log.start;
+  const rows = log.end - log.start;
+  const count = rows - log.errors;
   const frames = count === 1 ? "frame" : "frames";
-  $("#counter").textContent = paused
+  $("#error-count").textContent =
+    log.errors === 0
+      ? ""
+      : `${log.errors.toLocaleString("en")} ${log.errors === 1 ? "error" : "errors"}`;
+  $("#frame-count").textContent = paused
     ? `Paused, ${(log.end - paused.end).toLocaleString("en")} new`
     : `${count.toLocaleString("en")} ${frames}, ` +
       `${Math.round(frames_per_second).toLocaleString("en")} per second`;
-  $("#save").disabled = count === 0;
+  $("#save").disabled = rows === 0;
   $("#latest").hidden = by_id || log_view.following || end === start;
   $("#empty").hidden = end !== start;
   $("#empty").textContent =
@@ -550,11 +584,15 @@ function clearTraffic() {
 function saveTraffic() {
   const lines = ["time_s,direction,id,extended,remote,length,data\n"];
   for (let number = log.start; number < log.end; number++) {
-    const frame = log.get(number);
+    const { kind, time, frame } = log.get(number);
+    const start = `${secondsText(time)},${kind}`;
+    if (!frame) {
+      lines.push(`${start},,,,,\n`);
+      continue;
+    }
     const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
     lines.push(
-      `${secondsText(frame.time)},${frame.sent ? "sent" : "received"},` +
-      `0x${idText(frame)},${frame.extended},${frame.remote},` +
+      `${start},0x${idText(frame)},${frame.extended},${frame.remote},` +
       `${frame.length},${data}\n`
     );
   }
@@ -616,15 +654,15 @@ function sampleLoad(time, seconds) {
 
 function measureRates() {
   let last_time = performance.now();
-  let last_end = log.end;
+  let last_total = frame_total;
   setInterval(() => {
     const now = performance.now();
     const seconds = (now - last_time) / 1000;
-    frames_per_second = (log.end - last_end) / seconds;
+    frames_per_second = (frame_total - last_total) / seconds;
     latest.measure(seconds);
     sampleLoad(now, seconds);
     last_time = now;
-    last_end = log.end;
+    last_total = frame_total;
     requestDraw();
   }, 1000);
 }
@@ -744,9 +782,10 @@ async function sendFrame(frame) {
     onAccepted: () => addFrame(frame, true),
   });
   if (status === "refused") {
-    beep();
+    addError(status, frame);
     notify(`CanOpener refused the message with ID ${idText(frame)}.`);
   } else if (status === "no answer" && state === "connected") {
+    addError(status, frame);
     notify("The CanOpener didn't answer. The message may not have been sent.");
   }
 }
@@ -920,9 +959,11 @@ function restoreSettings() {
     field.value = storage.read(key, field.value);
     field.addEventListener("change", () => storage.write(key, field.value));
   }
-  const mute = $("#mute");
-  mute.checked = storage.read("mute", false);
-  mute.addEventListener("change", () => storage.write("mute", mute.checked));
+  const beep_switch = $("#beep");
+  beep_switch.checked = storage.read("beep", false);
+  beep_switch.addEventListener("change", () =>
+    storage.write("beep", beep_switch.checked)
+  );
   const show_graph = $("#show-graph");
   show_graph.checked = storage.read("graph", false);
   show_graph.addEventListener("change", () => {

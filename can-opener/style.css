@@ -110,6 +110,12 @@ main {
   height: 10rem;
 }
 
+#error-count {
+  margin-right: 0.75rem;
+  color: #b02a37;
+  font-weight: 600;
+}
+
 .rows-area {
   position: relative;
   flex: 1;
@@ -181,6 +187,11 @@ main {
 
 .rows-row.sent {
   background: var(--sent);
+}
+
+.rows-row.error {
+  background: #f8d7da;
+  color: #842029;
 }
 
 .number {
