@@ -73,8 +73,8 @@ function encodeFrame(frame) {
  * Splits what the device sends into frames and answers.
  *
  * The device answers each command with a line, usually an empty one, or with a
- * bell (`\x07`) if it refuses the command. Commands are sent one at a time, so
- * an answer always belongs to the last command. Frames can arrive in between.
+ * bell (`\x07`) if it refuses the command. It answers in order, so an answer
+ * belongs to the oldest command without one. Frames can arrive in between.
  */
 class Slcan {
   /**
@@ -87,7 +87,9 @@ class Slcan {
     this.onFrame = onFrame;
     this.onError = onError;
     this.partial = "";
-    this.waiting = null;
+    // The commands without an answer yet, oldest first. `finish` gets the
+    // answer.
+    this.unanswered = [];
     this.last_command = Promise.resolve();
   }
 
@@ -108,14 +110,15 @@ class Slcan {
         new Promise((resolve) => {
           const finish = (answer) => {
             clearTimeout(timer);
-            this.waiting = null;
             resolve(answer);
           };
+          const sent = { pattern, onAccepted, finish };
+          // The commands before it weren't answered either
           const timer = setTimeout(
-            () => finish({ status: "no answer", text: "" }),
+            () => this.#giveUp(this.unanswered.indexOf(sent) + 1),
             timeout
           );
-          this.waiting = { pattern, onAccepted, finish };
+          this.unanswered.push(sent);
           this.write(command + "\r");
         })
     );
@@ -123,12 +126,49 @@ class Slcan {
   }
 
   /**
-   * Forget a partial line, and stop waiting for an answer. Call this when the
+   * Send commands together, without waiting for each answer. This is much
+   * faster than command(), but too many unanswered commands overflow the
+   * device's serial buffer: check countUnanswered() first.
+   *
+   * @param commands - array of `{ command, onAnswer }`. `onAnswer` is called
+   * with "accepted", "refused" or "no answer", before any frame that follows
+   * the answer is handled.
+   */
+  post(commands) {
+    const deadline = performance.now() + 2000;
+    for (const { onAnswer } of commands) {
+      const finish = ({ status }) => onAnswer(status);
+      this.unanswered.push({ deadline, finish });
+    }
+    this.write(commands.map(({ command }) => command + "\r").join(""));
+  }
+
+  /**
+   * @returns how many commands the device hasn't answered yet. If it should have
+   * answered a posted one by now, all of them get "no answer" first: a later
+   * answer would otherwise go to the wrong command.
+   */
+  countUnanswered() {
+    if (this.unanswered[0]?.deadline < performance.now()) {
+      this.#giveUp(this.unanswered.length);
+    }
+    return this.unanswered.length;
+  }
+
+  /**
+   * Forget a partial line, and stop waiting for answers. Call this when the
    * port closes.
    */
   reset() {
     this.partial = "";
-    this.waiting?.finish({ status: "no answer", text: "" });
+    this.#giveUp(this.unanswered.length);
+  }
+
+  // Stop waiting for the oldest commands' answers
+  #giveUp(count) {
+    for (const { finish } of this.unanswered.splice(0, count)) {
+      finish({ status: "no answer", text: "" });
+    }
   }
 
   /**
@@ -159,16 +199,17 @@ class Slcan {
   }
 
   #answer(refused, text) {
-    if (!this.waiting) {
+    if (this.unanswered.length === 0) {
       if (refused) {
         this.onError();
       }
       return;
     }
-    const { pattern, onAccepted, finish } = this.waiting;
+    const { pattern, onAccepted, finish } = this.unanswered[0];
     if (pattern && !pattern.test(text)) {
       return;
     }
+    this.unanswered.shift();
     if (!refused) {
       onAccepted?.();
     }
