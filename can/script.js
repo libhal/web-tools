@@ -7,7 +7,6 @@ async function sleep(ms) {
 }
 
 const uptime_start = Date.now();
-const binary_link = "../resources/binaries/mod-stm32f1-v5-Debug.bin";
 
 const serial_can_standard_message_regex =
   /([rt])([0-9A-Fa-f]{3})([0-8])(([0-9A-Fa-f]{2}){0,8})/i;
@@ -125,16 +124,20 @@ async function deviceAnswersVersion(timeout_ms) {
 }
 
 /**
- * With "Auto" selected, fall back to 115,200 baud if the device doesn't
- * answer at 2,000,000 baud: its firmware is older than the fast rate.
+ * With "Auto" selected, switch between 2,000,000 and 115,200 baud if the device
+ * doesn't answer at the port's rate. A connection starts at 2,000,000 baud, and
+ * older firmware runs at 115,200. After an upgrade the port is still at the old
+ * firmware's rate.
  */
 async function connectAtWorkingBaudRate() {
   const auto = document.querySelector("#baudrate").value === "auto";
   if (await deviceAnswersVersion(200) || !auto) {
     return;
   }
-  console.log(`no answer at ${FAST_BAUD_RATE}, trying ${LEGACY_BAUD_RATE}`);
-  await serialDevice.changeBaudRate(LEGACY_BAUD_RATE);
+  const other_rate =
+    serialDevice.baudRate === FAST_BAUD_RATE ? LEGACY_BAUD_RATE : FAST_BAUD_RATE;
+  console.log(`no answer at ${serialDevice.baudRate}, trying ${other_rate}`);
+  await serialDevice.changeBaudRate(other_rate);
   // Opening the port can put the device in its bootloader, as it does on macOS.
   // Reset it into its firmware again.
   await serialDevice.resetDevice();
@@ -424,6 +427,11 @@ document.addEventListener("DOMContentLoaded", () => {
         "Flash complete! Close to start using CanOpener!";
       close_button.removeAttribute("disabled");
       close_button.classList.replace("btn-secondary", "btn-primary");
+      // The new firmware can run at another rate than the one picked for the
+      // old firmware, so find its rate.
+      const baud_rate = document.querySelector("#baudrate");
+      baud_rate.value = "auto";
+      baud_rate.dispatchEvent(new Event("change"));
     }
   });
 
