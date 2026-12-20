@@ -29,6 +29,8 @@ const LIMITS = {
   rolling: { min: 0 },
   grip: { above: 0 },
   driven_weight: { above: 0, max: 100 },
+  mass_height: { above: 0, optional: true },
+  wheelbase: { above: 0, optional: true },
   no_load_speed: { above: 0, optional: true },
   stall_torque: { above: 0, optional: true },
   rated_voltage: { above: 0, optional: true },
@@ -113,6 +115,43 @@ function showGrip(inputs, results) {
 }
 
 /**
+ * Show what the weight shift does, if the center of mass and wheelbase are
+ * filled in
+ */
+function showWeightShift(inputs, results) {
+  const limit = results.tip_incline;
+  const is_known = Number.isFinite(limit);
+  for (const id of ["#rear-torque-row", "#tip-row", "#shift-math"]) {
+    $(id).hidden = !is_known;
+  }
+  $("#rear-torque").textContent = toText(
+    results.rear_torque / unitOf("torque")
+  );
+  $("#rear-torque-unit").textContent = form.elements.torque_unit.value;
+  // Below 0, it tips over on flat ground too
+  $("#tip-incline").textContent = limit < 0 ? "–" : toText(limit);
+
+  let text = "";
+  if (limit < 0) {
+    text =
+      "The robot would tip over backward, even on flat ground. Speed up more " +
+      "gently, lower its center of mass, or make it longer.";
+  } else if (inputs.incline > limit) {
+    text =
+      `The robot would tip over backward on a ${toText(inputs.incline)}° ` +
+      `incline. With this acceleration, it can climb up to ` +
+      `${toText(limit)}°.`;
+  }
+  $("#tip").textContent = text;
+  $("#tip").hidden = text === "";
+
+  $("#shift-note").hidden =
+    !is_known ||
+    !Number.isFinite(results.torque) ||
+    Number.isFinite(results.rear_torque);
+}
+
+/**
  * @param inputs - the robot and the motor
  * @param {number} voltage_ratio - the battery's voltage divided by the motor's
  * rated voltage
@@ -123,11 +162,13 @@ function describeClimb(inputs, results, voltage_ratio) {
   const radius = inputs.wheel_diameter / 2;
   const speed = inputs.climb_speed || inputs.velocity;
   const motor = runMotor(inputs, voltage_ratio, speed / radius);
-  const motor_incline = findMotorIncline(inputs, motor.torque);
-  const limit = Math.min(motor_incline, results.grip_incline);
-  if (!Number.isFinite(limit)) {
+  // The tipping incline isn't always known
+  const tips = results.tip_incline < results.grip_incline;
+  const ground_limit = tips ? results.tip_incline : results.grip_incline;
+  if (!Number.isFinite(motor.torque + results.needed_torque + ground_limit)) {
     return "";
   }
+  const limit = findMotorIncline(inputs, motor.torque, ground_limit);
 
   const speedText = (value) =>
     `${toText(value / unitOf("climb_speed"))} ` +
@@ -139,14 +180,14 @@ function describeClimb(inputs, results, voltage_ratio) {
   } else if (limit < 0) {
     text = `At ${speedText(speed)}, the robot can't speed up on flat ground.`;
   } else {
-    const reason =
-      motor_incline < results.grip_incline
-        ? "the motor isn't strong enough"
-        : "the wheels slip";
+    let reason = tips ? "the robot tips over" : "the wheels slip";
+    if (limit < ground_limit) {
+      reason = "the motor isn't strong enough";
+    }
     text =
       `At ${speedText(speed)}, the robot can climb up to ${toText(limit)}°. ` +
       `Above that, ${reason}.`;
-    const needed = sizeMotors({ ...inputs, incline: limit }).torque;
+    const needed = sizeMotors({ ...inputs, incline: limit }).needed_torque;
     const percent = (100 * needed) / inputs.stall_torque;
     if (percent > MAX_STALL_PERCENT) {
       text +=
@@ -159,10 +200,13 @@ function describeClimb(inputs, results, voltage_ratio) {
   if (results.grip_used > 100) {
     return `${text}the wheels slip at any speed.`;
   }
-  if (results.torque >= motor.stall_torque) {
+  if (inputs.incline > results.tip_incline) {
+    return `${text}the robot tips over at any speed.`;
+  }
+  if (results.needed_torque >= motor.stall_torque) {
     return `${text}the motor isn't strong enough at any speed.`;
   }
-  const share = 1 - results.torque / motor.stall_torque;
+  const share = 1 - results.needed_torque / motor.stall_torque;
   const top_speed = motor.no_load_speed * share * radius;
   return `${text}it can go up to ${speedText(top_speed)}.`;
 }
@@ -194,7 +238,7 @@ function showMotor(inputs, results) {
   }
 
   const verdict = $("#verdict");
-  if (!Number.isFinite(motor.torque) || !Number.isFinite(results.torque)) {
+  if (!Number.isFinite(motor.torque) || !Number.isFinite(results.needed_torque)) {
     verdict.className = "note";
     verdict.textContent =
       "Fill in a motor's no-load speed and stall torque to see whether it can " +
@@ -206,16 +250,19 @@ function showMotor(inputs, results) {
     `${toText(value / unitOf("torque"))} ${form.elements.torque_unit.value}`;
   const speedText = (value) =>
     `${toText(value / unitOf("speed"))} ${form.elements.speed_unit.value}`;
+  const who = Number.isFinite(results.rear_torque)
+    ? "a rear motor"
+    : "the robot";
   const gives =
     `At ${speedText(results.speed)} it gives up to ` +
-    `${torqueText(motor.torque)}, and the robot needs ` +
-    `${torqueText(results.torque)}.`;
+    `${torqueText(motor.torque)}, and ${who} needs ` +
+    `${torqueText(results.needed_torque)}.`;
 
   // Heat comes from the current, which depends on the torque and not on the
   // voltage. So this compares with the stall torque at the rated voltage.
-  const stall_percent = (100 * results.torque) / inputs.stall_torque;
+  const stall_percent = (100 * results.needed_torque) / inputs.stall_torque;
   const gets_hot = stall_percent > MAX_STALL_PERCENT;
-  const works = motor.torque >= results.torque && motor.torque > 0;
+  const works = motor.torque >= results.needed_torque && motor.torque > 0;
 
   let text;
   if (motor.torque <= 0) {
@@ -225,7 +272,7 @@ function showMotor(inputs, results) {
   } else if (!works) {
     text = `Not strong enough. ${gives}`;
   } else {
-    const spare = 100 * (1 - results.torque / motor.torque);
+    const spare = 100 * (1 - results.needed_torque / motor.torque);
     const start = gets_hot
       ? "Strong enough for a short time."
       : "This motor can do it.";
@@ -239,7 +286,7 @@ function showMotor(inputs, results) {
       `${toText(100 * voltage_ratio)}% of its ratings.`;
   }
 
-  const needed_ratio = findVoltageRatio(inputs, results.speed, results.torque);
+  const needed_ratio = findVoltageRatio(inputs, results.speed, results.needed_torque);
   const needed_voltage = Number.isFinite(rated_voltage)
     ? `${toText(needed_ratio * rated_voltage)} V`
     : `${toText(needed_ratio)} times its rated voltage`;
@@ -255,7 +302,8 @@ function showMotor(inputs, results) {
 
   if (gets_hot) {
     text +=
-      ` The robot needs ${toText(stall_percent)}% of its rated stall torque. ` +
+      ` The needed torque is ${toText(stall_percent)}% of its rated stall ` +
+      "torque. " +
       `Brushed motors often overheat above about ${MAX_STALL_PERCENT}% if ` +
       "they run like that for long, at any voltage.";
   }
@@ -309,6 +357,7 @@ function showResults() {
   $("#grip-incline").textContent =
     results.grip_incline < 0 ? "–" : toText(results.grip_incline);
   showGrip(inputs, results);
+  showWeightShift(inputs, results);
   showMotor(inputs, results);
 
   const name = form.elements.name.value.trim();
@@ -333,7 +382,14 @@ function toJson(indent) {
  */
 function restore(json) {
   // Fields that older links and files don't have
-  const later_fields = { climb_speed: "", climb_speed_unit: "m/s" };
+  const later_fields = {
+    climb_speed: "",
+    climb_speed_unit: "m/s",
+    mass_height: "",
+    mass_height_unit: "cm",
+    wheelbase: "",
+    wheelbase_unit: "cm",
+  };
   const saved = { ...later_fields, ...JSON.parse(json) };
   if (saved.tool !== "drive-motor-sizer") {
     throw new Error("it isn't from the Drive Motor Sizer");
@@ -446,6 +502,8 @@ function usePreset(name) {
   const robot = {
     ...JSON.parse(toJson()),
     climb_speed: "",
+    mass_height: "",
+    wheelbase: "",
     ...preset,
     ...SURFACES[preset.surface],
     name,

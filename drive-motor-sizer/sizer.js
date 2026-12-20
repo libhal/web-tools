@@ -36,6 +36,9 @@ const UNITS = {
 UNITS.stall_torque = UNITS.torque;
 UNITS.no_load_speed = UNITS.speed;
 UNITS.climb_speed = UNITS.velocity;
+// The same as for the wheels, but these start in cm
+UNITS.mass_height = { cm: 0.01, mm: 0.001, m: 1, in: 0.0254, ft: 0.3048 };
+UNITS.wheelbase = UNITS.mass_height;
 
 // Cautious picks from published values, mostly for car tires. The page's help
 // lists them with their sources, so change both.
@@ -57,13 +60,18 @@ const GRAVITY = 9.81;
  *
  * @param inputs - the robot: `mass` (kg), `motors`, `wheel_diameter` (m),
  * `velocity` (m/s), `incline` (degrees), `acceleration` (m/s²), `efficiency`
- * (%), `rolling` and `grip` (coefficients), and `driven_weight` (%), the part
- * of the weight that's on the drive wheels
- * @returns what each motor needs: `speed` (rad/s), `torque` (N·m) and `power`
- * (W); and the grip: `push` (N), how hard the drive wheels push against the
- * ground, `max_push` (N), how hard they can before they slip, `grip_used` (%),
- * and `grip_incline` (degrees), the steepest incline where they don't slip. A
- * result is `NaN` if an input that it depends on is.
+ * (%), `rolling` and `grip` (coefficients), `driven_weight` (%), the part of
+ * the weight that's on the drive wheels, and optionally `mass_height` (m), how
+ * high its center of mass is, and `wheelbase` (m), between its axles
+ * @returns what each motor needs: `speed` (rad/s), `torque` (N·m) if all share
+ * the work evenly, `rear_torque` (N·m) for the rear ones if they share it like
+ * the weight, `needed_torque` (N·m), the highest of these that's known, and
+ * `power` (W) with that torque. The grip: `push` (N), how hard the drive wheels
+ * push against the ground, `max_push` (N), how hard they can before they slip,
+ * `grip_used` (%), and `grip_incline` (degrees), the steepest incline where
+ * they don't slip. The weight shift: `rear_weight` (%), the part on the rear
+ * wheels, and `tip_incline` (degrees), where it tips over backward. A result is
+ * `NaN` if an input that it depends on is.
  */
 function sizeMotors(inputs) {
   const incline = (inputs.incline * Math.PI) / 180;
@@ -76,7 +84,27 @@ function sizeMotors(inputs) {
       GRAVITY * inputs.rolling * Math.cos(incline));
   const torque =
     ((force * radius) / inputs.motors) * (100 / inputs.efficiency);
-  const power = torque * speed;
+
+  // Climbing and speeding up shift weight to the rear wheels. The center of
+  // mass is halfway between the axles.
+  const rear_share =
+    0.5 +
+    (inputs.mass_height / inputs.wheelbase) *
+      (Math.tan(incline) +
+        inputs.acceleration / (GRAVITY * Math.cos(incline)));
+  // The incline where the front wheels carry nothing
+  const balance = inputs.wheelbase / (2 * inputs.mass_height);
+  const tip_incline =
+    Math.atan(balance) -
+    Math.asin(inputs.acceleration / (GRAVITY * Math.hypot(1, balance)));
+  // With casters or an odd number of motors, this can't tell which motors are
+  // at the rear
+  const same_motors = inputs.motors % 2 === 0 && inputs.driven_weight === 100;
+  const rear_torque = same_motors
+    ? torque * 2 * Math.min(1, rear_share)
+    : NaN;
+  const needed_torque = Number.isFinite(rear_torque) ? rear_torque : torque;
+  const power = needed_torque * speed;
 
   // A drive wheel's own rolling resistance takes torque, but no grip. The
   // other wheels have to be pushed along.
@@ -98,11 +126,15 @@ function sizeMotors(inputs) {
   return {
     speed,
     torque,
+    rear_torque,
+    needed_torque,
     power,
     push,
     max_push,
     grip_used: (100 * push) / max_push,
     grip_incline: (grip_incline * 180) / Math.PI,
+    rear_weight: 100 * Math.min(1, rear_share),
+    tip_incline: (tip_incline * 180) / Math.PI,
   };
 }
 
@@ -137,16 +169,29 @@ function findVoltageRatio(rating, speed, torque) {
 /**
  * @param inputs - the robot, as for `sizeMotors()`
  * @param {number} torque - what each motor gives (N·m)
- * @returns {number} the steepest incline (degrees) that this torque is enough
- * for, if the wheels don't slip. Negative if it isn't enough on flat ground.
+ * @param {number} max - the steepest incline to try (degrees)
+ * @returns {number} the steepest incline (degrees), up to `max`, that this
+ * torque is enough for. -1 if it isn't enough on flat ground.
  */
-function findMotorIncline(inputs, torque) {
-  const radius = inputs.wheel_diameter / 2;
-  const force = (torque * inputs.motors * (inputs.efficiency / 100)) / radius;
-  // This solves slope = sin(incline) + rolling * cos(incline)
-  const slope = (force / inputs.mass - inputs.acceleration) / GRAVITY;
-  const sine = slope / Math.hypot(1, inputs.rolling);
-  const incline =
-    Math.asin(Math.max(-1, Math.min(1, sine))) - Math.atan(inputs.rolling);
-  return (incline * 180) / Math.PI;
+function findMotorIncline(inputs, torque, max) {
+  const isEnough = (incline) =>
+    sizeMotors({ ...inputs, incline }).needed_torque <= torque;
+  if (max < 0 || !isEnough(0)) {
+    return -1;
+  }
+  if (isEnough(max)) {
+    return max;
+  }
+  // Halve the range until it's much smaller than what the page shows
+  let low = 0;
+  let high = max;
+  for (let i = 0; i < 30; i++) {
+    const middle = (low + high) / 2;
+    if (isEnough(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
 }

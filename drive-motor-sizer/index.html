@@ -104,6 +104,24 @@
             <div class="invalid-feedback" id="efficiency-error"></div>
           </div>
         </div>
+        <div>
+          <label class="form-label mb-1" for="mass_height">Center of mass height (optional)</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="mass_height" name="mass_height"
+              aria-describedby="mass_height-error" />
+            <select class="form-select" name="mass_height_unit" aria-label="Unit of center of mass height"></select>
+            <div class="invalid-feedback" id="mass_height-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="wheelbase">Wheelbase (optional)</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="wheelbase" name="wheelbase"
+              aria-describedby="wheelbase-error" />
+            <select class="form-select" name="wheelbase_unit" aria-label="Unit of wheelbase"></select>
+            <div class="invalid-feedback" id="wheelbase-error"></div>
+          </div>
+        </div>
       </div>
 
       <h2 class="mt-4">The ground</h2>
@@ -151,6 +169,11 @@
           <dd><select class="form-select form-select-sm" name="torque_unit" form="robot" aria-label="Unit of
             torque"></select></dd>
         </div>
+        <div class="main" id="rear-torque-row" hidden>
+          <dt>Torque with weight shift</dt>
+          <dd class="value" id="rear-torque"></dd>
+          <dd class="unit" id="rear-torque-unit"></dd>
+        </div>
         <div class="main">
           <dt>Speed</dt>
           <dd class="value" id="speed"></dd>
@@ -165,7 +188,10 @@
         </div>
       </dl>
 
-      <h2>Grip</h2>
+      <p class="note" id="shift-note" hidden>The torque with weight shift is only known if every wheel is driven, with
+        as many motors at the front as at the rear.</p>
+
+      <h2>Grip and balance</h2>
       <dl class="results">
         <div>
           <dt>Grip used</dt>
@@ -177,7 +203,13 @@
           <dd class="value" id="grip-incline"></dd>
           <dd class="unit">°</dd>
         </div>
+        <div id="tip-row" hidden>
+          <dt>Steepest incline before it tips over backward</dt>
+          <dd class="value" id="tip-incline"></dd>
+          <dd class="unit">°</dd>
+        </div>
       </dl>
+      <p class="alert alert-danger" id="tip" role="status" hidden></p>
       <p class="alert alert-warning" id="slip" role="status" hidden></p>
       <p class="note">This is for the hardest moment: speeding up while climbing the steepest incline.</p>
     </section>
@@ -256,9 +288,21 @@
             data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
             data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> × 100 ÷ <span
             data-value="efficiency"></span> = <span data-value="torque"></span> N·m</span></dd>
+        <div id="shift-math" hidden>
+          <dt>Weight on the rear wheels</dt>
+          <dd>50% + center of mass height ÷ wheelbase × (tan(incline) + acceleration ÷ (9.81 × cos(incline))) × 100%
+            <span class="filled-in">50% + <span data-value="mass_height"></span> m ÷ <span data-value="wheelbase"></span> m ×
+              (tan(<span data-value="incline"></span>°) + <span data-value="acceleration"></span> m/s² ÷
+              (9.81 m/s² × cos(<span data-value="incline"></span>°))) × 100% =
+              <span data-value="rear_weight"></span>%</span></dd>
+          <dt>Torque of each rear motor, with weight shift</dt>
+          <dd>torque × weight on the rear wheels ÷ 50%
+            <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="rear_weight"></span>% ÷ 50% =
+              <span data-value="rear_torque"></span> N·m</span></dd>
+        </div>
         <dt>Power of each motor</dt>
-        <dd>torque × speed
-          <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="speed"></span> rad/s =
+        <dd>torque × speed, with the weight shift if it's known
+          <span class="filled-in"><span data-value="needed_torque"></span> N·m × <span data-value="speed"></span> rad/s =
             <span data-value="power"></span> W</span></dd>
         <dt>How hard the drive wheels push against the ground</dt>
         <dd>mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on the drive wheels)
@@ -279,7 +323,8 @@
         <dt>Lowest voltage at which that motor can do it</dt>
         <dd>rated voltage × (needed torque ÷ stall torque + needed speed ÷ no-load speed)</dd>
         <dt>Steepest incline at the climbing speed</dt>
-        <dd>where the needed torque is all that the motor gives at that speed, or where the wheels slip, if that's less
+        <dd>where the needed torque is all that the motor gives at that speed, or where the wheels slip or the robot
+          tips over, if that's less
         </dd>
       </dl>
     </details>
@@ -311,6 +356,9 @@
             <li><b>Drivetrain efficiency</b>: how much of the motors' power gets to the wheels. Belts, chains, bearings
               and extra gears lose the rest. 85% is a reasonable start. Leave out the motor's own losses, since its
               ratings already include them.</li>
+            <li><b>Center of mass height</b> above the ground, and <b>wheelbase</b>, the distance between the front and
+              rear axles: fill in both to count how climbing shifts weight to the rear wheels. If you don't know the
+              height, guess it from where the battery, motors and arm are. A raised arm makes it higher.</li>
           </ul>
 
           <h3>The ground</h3>
@@ -324,9 +372,7 @@
               coefficient.</li>
             <li><b>Weight on the drive wheels</b>: 100% if every wheel has a motor. Casters carry part of the weight,
               which the drive wheels then can't use to grip.</li>
-            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it: climbing also shifts weight
-              to
-              the rear wheels, which this doesn't count.</li>
+            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it, since real ground varies.</li>
           </ul>
 
           <table class="table table-sm">
@@ -386,6 +432,11 @@
               same time. A motor's no-load speed and its stall torque never happen together. The
               <a href="../motor-torque/" target="_blank" rel="noopener">Motor Torque Curve</a> tool shows what a motor
               can do in between.</li>
+            <li>The first <b>torque</b> is for motors that share the work evenly. On a steep climb, the front wheels carry
+              less weight and may not be able to do their half. <b>Torque with weight shift</b> is for a rear motor whose
+              wheel does as much of the work as it carries of the weight, so size all motors for that one. It
+              needs a driven wheel at every corner and the center of mass about halfway between the axles. A wheel that
+              lifts off the ground makes the others work even harder.</li>
             <li>The torque and power already make up for the drivetrain's losses.</li>
             <li>The torque is for the hardest moment, and a motor's rated torque is usually what it can give all the
               time. For short climbs, a motor rated for less may be enough if it doesn't get too hot.

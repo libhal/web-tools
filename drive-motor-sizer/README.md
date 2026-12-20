@@ -3,8 +3,9 @@
 Works out how strong and fast a wheeled robot's motors need to be, from its
 mass, wheels and how it should move. It's meant to replace RobotShop's
 [Drive Motor Sizing Tool](https://community.robotshop.com/blog/show/drive-motor-sizing-tool),
-and starts from the same formulas. It also counts rolling resistance, warns when
-the wheels would slip, checks a motor's ratings, and saves and shares a robot.
+and starts from the same formulas. It also counts rolling resistance and weight
+shift, warns when the robot would slip or tip over, checks a motor's ratings,
+and saves and shares a robot.
 
 - `sizer.js`: the units, surfaces and formulas
 - `presets.js`: robots to start from

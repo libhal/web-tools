@@ -63,6 +63,7 @@ const PRESETS = {
   // gravel and steep slopes. This is walking speed, on about the steepest
   // incline that gravel has grip for. It can climb slower than that.
   // https://urc.marssociety.org/home/requirements-guidelines
+  // The center of mass and wheelbase are guesses.
   "URC Mars rover": {
     mass: 55,
     mass_unit: "kg",
@@ -77,6 +78,10 @@ const PRESETS = {
     efficiency: 85,
     surface: "Packed gravel",
     driven_weight: 100,
+    mass_height: 35,
+    mass_height_unit: "cm",
+    wheelbase: 80,
+    wheelbase_unit: "cm",
     climb_speed: 0.7,
     climb_speed_unit: "m/s",
   },
