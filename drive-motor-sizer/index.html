@@ -1,162 +1,435 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <link rel="stylesheet" type="text/css" href="main.css">
-    </head>
+<html lang="en">
 
-    <body>
-        <h1>Input</h1>
-        <p>
-            <form id="inputs">
-                <label for="total_mass">Total Mass:</label>
-                <input type="text" placeholder="1" id="total_mass" name="total_mass">
-                <select name="total_mass_unit">
-                    <option value="kg" selected>kg</option>
-                    <option value="lbs">lbs</option>
-                    <option value="g">g</option>
-                </select>
-                <br>
-                <br>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="author" content="libhal-org" />
+  <meta name="description" content="Work out how strong and fast a wheeled robot's motors need to be" />
 
-                <label for="num_wheels">Number of Drive Wheels:</label>
-                <input type="text" placeholder="1" id="num_wheels" name="num_wheels">
-                <!--no kg/lbs/g because wheels-->
-                <br>
-                <br>
+  <title>Drive Motor Sizer</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Drive Motor Sizer" />
+  <meta property="og:description" content="Work out how strong and fast a wheeled robot's motors need to be" />
 
-                <label for="wheel_rad">Wheel Radius:</label>
-                <input type="text" placeholder="1" id="wheel_rad" name="wheel_rad">
-                <select name="wheel_rad_unit">
-                    <option value="m" selected>m</option>
-                    <option value="in">in</option>
-                    <option value="ft">ft</option>
-                </select>
-                <br>
-                <br>
+  <link href="../third_party/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="style.css" rel="stylesheet" />
+</head>
 
-                <label for="lin_velocity">Linear Velocity:</label>
-                <input type="text" placeholder="1" id="lin_velocity" name="lin_velocity">
-                <select name="lin_velocity_unit">
-                    <option value="m/s" selected>m/s</option>
-                    <option value="ft/s">ft/s</option>
-                </select>
-                <br>
-                <br>
+<body>
+  <header class="top-bar text-bg-dark">
+    <h1>Drive Motor Sizer</h1>
+    <button type="button" class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#help">Help</button>
+    <button type="button" class="btn btn-outline-light" id="open-file">Open file</button>
+    <button type="button" class="btn btn-outline-light" id="save-file">Save file</button>
+    <button type="button" class="btn btn-success" id="copy-link">Copy link</button>
+    <input type="file" id="file" accept=".json,application/json" aria-label="File to open" hidden />
+  </header>
 
-                <label for="max_incline">Maximum Incline:</label>
-                <input type="text" placeholder="1" id="max_incline" name="max_incline">
-                <!--only in degrees-->
-                <br>
-                <br>
+  <main>
+    <form id="robot" novalidate autocomplete="off">
+      <div class="robot-header">
+        <h2>Your robot</h2>
+        <div class="dropdown">
+          <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown"
+            aria-expanded="false">Presets</button>
+          <ul class="dropdown-menu dropdown-menu-end" id="presets"></ul>
+        </div>
+      </div>
+      <p class="note">Pick a preset that's close to your robot, then change its numbers.</p>
+      <div class="fields">
+        <div class="wide">
+          <label class="form-label mb-1" for="name">Name (optional)</label>
+          <input class="form-control" type="text" id="name" name="name" maxlength="100" />
+        </div>
+        <div>
+          <label class="form-label mb-1" for="mass">Total mass</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="mass" name="mass" value="1"
+              aria-describedby="mass-error" />
+            <select class="form-select" name="mass_unit" aria-label="Unit of total mass"></select>
+            <div class="invalid-feedback" id="mass-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="motors">Number of drive motors</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="motors" name="motors" value="4"
+              aria-describedby="motors-error" />
+            <div class="invalid-feedback" id="motors-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="wheel_diameter">Wheel diameter</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="wheel_diameter" name="wheel_diameter" value="60"
+              aria-describedby="wheel_diameter-error" />
+            <select class="form-select" name="wheel_diameter_unit" aria-label="Unit of wheel diameter"></select>
+            <div class="invalid-feedback" id="wheel_diameter-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="velocity">Top speed</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="velocity" name="velocity" value="2"
+              aria-describedby="velocity-error" />
+            <select class="form-select" name="velocity_unit" aria-label="Unit of top speed"></select>
+            <div class="invalid-feedback" id="velocity-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="incline">Steepest incline</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="incline" name="incline" value="20"
+              aria-describedby="incline-error" />
+            <span class="input-group-text">°</span>
+            <div class="invalid-feedback" id="incline-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="acceleration">Acceleration</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="acceleration" name="acceleration" value="0.2"
+              aria-describedby="acceleration-error" />
+            <select class="form-select" name="acceleration_unit" aria-label="Unit of acceleration"></select>
+            <div class="invalid-feedback" id="acceleration-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="efficiency">Drivetrain efficiency</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="efficiency" name="efficiency" value="85"
+              aria-describedby="efficiency-error" />
+            <span class="input-group-text">%</span>
+            <div class="invalid-feedback" id="efficiency-error"></div>
+          </div>
+        </div>
+      </div>
 
-                <label for="supply_voltage">Supply Voltage [V]:</label>
-                <input type="text" placeholder="1" id="supply_voltage" name="supply_voltage">
-                <!--only in V-->
-                <br>
-                <br>
+      <h2 class="mt-4">The ground</h2>
+      <div class="fields">
+        <div>
+          <label class="form-label mb-1" for="surface">Surface</label>
+          <select class="form-select" id="surface" name="surface"></select>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="driven_weight">Weight on the drive wheels</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="driven_weight" name="driven_weight" value="100"
+              aria-describedby="driven_weight-error" />
+            <span class="input-group-text">%</span>
+            <div class="invalid-feedback" id="driven_weight-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="rolling">Rolling resistance</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="rolling" name="rolling" value="0.015"
+              aria-describedby="rolling-unit rolling-error" />
+            <div class="invalid-feedback" id="rolling-error"></div>
+          </div>
+          <div class="form-text" id="rolling-unit">No unit: force to keep it rolling ÷ its weight</div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="grip">Grip</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="grip" name="grip" value="0.6"
+              aria-describedby="grip-unit grip-error" />
+            <div class="invalid-feedback" id="grip-error"></div>
+          </div>
+          <div class="form-text" id="grip-unit">No unit: force that makes it slide ÷ its weight</div>
+        </div>
+      </div>
+    </form>
 
-                <label for="acceleration">Acceleration:</label>
-                <input type="text" placeholder="1" id="acceleration" name="acceleration">
-                <select name="acceleration_unit">
-                    <option value="m/s^2" selected>m/s^2</option>
-                    <option value="ft/s^2">ft/s^2</option>
-                </select>
-                <br>
-                <br>
+    <section aria-label="Results">
+      <h2>Each motor needs</h2>
+      <dl class="results">
+        <div class="main">
+          <dt>Torque</dt>
+          <dd class="value" id="torque"></dd>
+          <dd><select class="form-select form-select-sm" name="torque_unit" form="robot" aria-label="Unit of
+            torque"></select></dd>
+        </div>
+        <div class="main">
+          <dt>Speed</dt>
+          <dd class="value" id="speed"></dd>
+          <dd><select class="form-select form-select-sm" name="speed_unit" form="robot" aria-label="Unit of
+            speed"></select></dd>
+        </div>
+        <div>
+          <dt>Power</dt>
+          <dd class="value" id="power"></dd>
+          <dd><select class="form-select form-select-sm" name="power_unit" form="robot" aria-label="Unit of
+            power"></select></dd>
+        </div>
+      </dl>
 
-                <label for="op_time">Operating Time:</label>
-                <input type="text" placeholder="1" id="op_time" name="op_time">
-                <select name="op_time_unit">
-                    <option value="min" selected>min</option>
-                    <option value="hrs">hrs</option>
-                </select>
-                <br>
-                <br>
+      <h2>Grip</h2>
+      <dl class="results">
+        <div>
+          <dt>Grip used</dt>
+          <dd class="value" id="grip-used"></dd>
+          <dd class="unit">%</dd>
+        </div>
+        <div>
+          <dt>Steepest incline before the wheels slip</dt>
+          <dd class="value" id="grip-incline"></dd>
+          <dd class="unit">°</dd>
+        </div>
+      </dl>
+      <p class="alert alert-warning" id="slip" role="status" hidden></p>
+      <p class="note">This is for the hardest moment: speeding up while climbing the steepest incline.</p>
+    </section>
 
-                <label for="efficiency">Efficiency:</label>
-                <input type="text" placeholder="1" id="efficiency" name="efficiency">
-                <!-- in % only-->
-                <br>
-                <br>
-            </form>
-        </p>
+    <section id="motor" aria-label="Check a motor">
+      <h2>Check a motor</h2>
+      <div class="fields">
+        <div>
+          <label class="form-label mb-1" for="no_load_speed">No-load speed</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="no_load_speed" name="no_load_speed" form="robot"
+              aria-describedby="no_load_speed-error" />
+            <select class="form-select" name="no_load_speed_unit" form="robot" aria-label="Unit of no-load
+              speed"></select>
+            <div class="invalid-feedback" id="no_load_speed-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="stall_torque">Stall torque</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="stall_torque" name="stall_torque" form="robot"
+              aria-describedby="stall_torque-error" />
+            <select class="form-select" name="stall_torque_unit" form="robot" aria-label="Unit of stall
+              torque"></select>
+            <div class="invalid-feedback" id="stall_torque-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="rated_voltage">Rated voltage</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="rated_voltage" name="rated_voltage" form="robot"
+              aria-describedby="rated_voltage-error" />
+            <span class="input-group-text">V</span>
+            <div class="invalid-feedback" id="rated_voltage-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="voltage">Battery voltage</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="voltage" name="voltage" form="robot"
+              placeholder="Same as rated"
+              aria-describedby="voltage-error" />
+            <span class="input-group-text">V</span>
+            <div class="invalid-feedback" id="voltage-error"></div>
+          </div>
+        </div>
+        <div>
+          <label class="form-label mb-1" for="climb_speed">Climbing speed</label>
+          <div class="input-group has-validation">
+            <input class="form-control" type="number" step="any" id="climb_speed" name="climb_speed" form="robot"
+              placeholder="Top speed" aria-describedby="climb_speed-error" />
+            <select class="form-select" name="climb_speed_unit" form="robot" aria-label="Unit of climbing speed"></select>
+            <div class="invalid-feedback" id="climb_speed-error"></div>
+          </div>
+        </div>
+      </div>
+      <p id="verdict" role="status"></p>
+      <p class="alert alert-warning" id="overvoltage" role="status" hidden></p>
+      <p class="alert alert-info" id="climb" role="status" hidden></p>
+      <a id="torque-curve" target="_blank" rel="noopener" hidden>Open this motor's torque curve</a>
+    </section>
 
-        <h1>Output</h1>
-        <h2>Math in Action</h2>
+    <details id="math">
+      <summary>How it's worked out</summary>
+      <dl>
+        <dt>Speed of each motor</dt>
+        <dd>top speed ÷ (wheel diameter ÷ 2)
+          <span class="filled-in"><span data-value="velocity"></span> m/s ÷ (<span data-value="wheel_diameter"></span> m ÷ 2) =
+            <span data-value="speed"></span> rad/s</span></dd>
+        <dt>Torque of each motor</dt>
+        <dd>(acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline)) × mass × wheel diameter ÷ 2 ÷
+          motors
+          × 100 ÷ drivetrain efficiency
+          <span class="filled-in">(<span data-value="acceleration"></span> m/s² + 9.81 m/s² × sin(<span
+            data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> × cos(<span
+            data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
+            data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> × 100 ÷ <span
+            data-value="efficiency"></span> = <span data-value="torque"></span> N·m</span></dd>
+        <dt>Power of each motor</dt>
+        <dd>torque × speed
+          <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="speed"></span> rad/s =
+            <span data-value="power"></span> W</span></dd>
+        <dt>How hard the drive wheels push against the ground</dt>
+        <dd>mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on the drive wheels)
+          ÷
+          100 × cos(incline))
+          <span class="filled-in"><span data-value="mass"></span> kg × (<span data-value="acceleration"></span> m/s² +
+            9.81 m/s² × sin(<span data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> ×
+            (100 − <span data-value="driven_weight"></span>) ÷ 100 × cos(<span data-value="incline"></span>°)) = <span
+            data-value="push"></span> N</span></dd>
+        <dt>How hard they can push before they slip</dt>
+        <dd>mass × 9.81 × cos(incline) × weight on the drive wheels ÷ 100 × grip
+          <span class="filled-in"><span data-value="mass"></span> kg × 9.81 m/s² × cos(<span
+            data-value="incline"></span>°) × <span data-value="driven_weight"></span> ÷ 100 × <span
+            data-value="grip"></span> = <span data-value="max_push"></span> N</span></dd>
+        <dt>Torque of the motor that you check, at the needed speed</dt>
+        <dd>stall torque × (1 − needed speed ÷ no-load speed), after scaling both ratings by battery voltage ÷ rated
+          voltage</dd>
+        <dt>Lowest voltage at which that motor can do it</dt>
+        <dd>rated voltage × (needed torque ÷ stall torque + needed speed ÷ no-load speed)</dd>
+        <dt>Steepest incline at the climbing speed</dt>
+        <dd>where the needed torque is all that the motor gives at that speed, or where the wheels slip, if that's less
+        </dd>
+      </dl>
+    </details>
+  </main>
 
-        <p>Angular Velocity:</p>
-        w = <code data-value="lin_velocity"></code> / <code data-value="wheel_rad"></code>
-        <br>
-        <br>
+  <div class="modal fade" tabindex="-1" id="help" aria-labelledby="help-title">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="help-title">How to use this page</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p>Describe your robot on the left. The right side shows how strong and how fast each
+            motor needs to be. If you don't know a number yet, make a good guess and see how much it matters.</p>
 
-        <p>Torque: </p>
-        T = (((<code data-value="acceleration"></code> + 
-        9.81 sin(<code data-value="max_incline"></code>) ) *
-        (<code data-value="total_mass"></code> * <code data-value="wheel_rad"></code>)) /
-        <code data-value="num_wheels"></code>) *
-        (100/<code data-value="efficiency"></code>)
-        <br>
-        <br>
+          <h3>Your robot</h3>
+          <ul>
+            <li><b>Total mass</b>: everything that the wheels carry, including the battery, the motors and any
+              load.</li>
+            <li><b>Number of drive motors</b>: only the ones that move the robot. This assumes that they share the work
+              evenly. If one motor drives several wheels, count it once.</li>
+            <li><b>Wheel diameter</b>: all the way across, including the tire. Bigger wheels need more
+              torque and less speed.</li>
+            <li><b>Steepest incline</b>: 0° is flat ground. Even a small incline can need more torque than speeding up
+              does.</li>
+            <li><b>Acceleration</b>: how quickly the robot gets to its top speed. 0.5 m/s² takes 2 seconds to reach
+              1 m/s.</li>
+            <li><b>Drivetrain efficiency</b>: how much of the motors' power gets to the wheels. Belts, chains, bearings
+              and extra gears lose the rest. 85% is a reasonable start. Leave out the motor's own losses, since its
+              ratings already include them.</li>
+          </ul>
 
-        <p>Total Power: </p>
-        P = <code data-value="torque"></code> * <code data-value="angular_velocity"></code>
-        <br>
-        <br>
+          <h3>The ground</h3>
+          <ul>
+            <li><b>Surface</b> fills in the two numbers below it, from the table further down. For anything else, such as
+              carpet, type your own.</li>
+            <li><b>Rolling resistance</b>: the force that keeps the robot rolling on flat ground, divided by its weight.
+              To measure it, pull the robot slowly with a luggage scale and divide what it shows by the robot's
+              mass, in the same unit. Disconnect the motors first, or let the wheels turn freely.</li>
+            <li><b>Grip</b>: the same, for dragging the robot with its wheels blocked. Also called the friction
+              coefficient.</li>
+            <li><b>Weight on the drive wheels</b>: 100% if every wheel has a motor. Casters carry part of the weight,
+              which the drive wheels then can't use to grip.</li>
+            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it: climbing also shifts weight
+              to
+              the rear wheels, which this doesn't count.</li>
+          </ul>
 
-        <p>Maximum Current:</p>
-        I = (<code data-value="torque"></code> * <code data-value="angular_velocity"></code>) / <code data-value="supply_voltage"></code>
-        <br>
-        <br>
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th scope="col">Surface</th>
+                <th scope="col">Rolling resistance</th>
+                <th scope="col">Grip</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Hard floor</td>
+                <td>0.015 <a href="https://www.engineeringtoolbox.com/rolling-friction-resistance-d_1303.html" target="_blank" rel="noopener">[1]</a></td>
+                <td>0.6 <a href="https://www.engineeringtoolbox.com/friction-coefficients-d_778.html" target="_blank" rel="noopener">[2]</a></td>
+              </tr>
+              <tr>
+                <td>Wet concrete</td>
+                <td>0.018 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+                <td>0.45 <a href="https://www.engineeringtoolbox.com/friction-coefficients-d_778.html" target="_blank" rel="noopener">[2]</a></td>
+              </tr>
+              <tr>
+                <td>Packed gravel</td>
+                <td>0.02 <a href="https://www.engineeringtoolbox.com/rolling-friction-resistance-d_1303.html" target="_blank" rel="noopener">[1]</a></td>
+                <td>0.55 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+              </tr>
+              <tr>
+                <td>Dry dirt</td>
+                <td>0.05 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+                <td>0.65 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+              </tr>
+              <tr>
+                <td>Grass</td>
+                <td>0.1 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+                <td>0.35 <a href="https://www.engineeringtoolbox.com/friction-coefficients-d_778.html" target="_blank" rel="noopener">[2]</a></td>
+              </tr>
+              <tr>
+                <td>Loose sand</td>
+                <td>0.3 <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a></td>
+                <td>0.5 our guess</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>These were measured for car tires or plain rubber, and differ between sources, so we picked cautious ones.
+            Small or hard wheels can roll and grip worse. Sources: <a href="https://www.engineeringtoolbox.com/rolling-friction-resistance-d_1303.html" target="_blank" rel="noopener">[1]</a> and <a href="https://www.engineeringtoolbox.com/friction-coefficients-d_778.html" target="_blank" rel="noopener">[2]</a> The Engineering ToolBox,
+            <a href="https://hpwizard.com/tire-friction-coefficient.html" target="_blank" rel="noopener">[3]</a> HPWizard. Grass uses the rolling resistance of a field.</p>
 
-        <p>Battery Pack: </p>
-        C = <code data-value="max_current"></code> * (<code data-value="op_time"></code>/60)
-        <br>
-        <br>
+          <h3>Choosing a motor</h3>
+          <ul>
+            <li>Type a motor's ratings into <b>Check a motor</b> to see whether it can do the job. If it has a gearbox,
+              use the ratings with the gearbox.</li>
+            <li><b>Rated voltage</b> is the one that those ratings are for, and <b>Battery voltage</b> is what you'll run
+              it with. Speed and stall torque both follow the voltage: at half of it, you get half of each. So a higher
+              voltage can make a motor work that's too slow or too weak, and the page shows how much it needs. More than
+              twice the rated voltage is usually too far.</li>
+            <li>Look for a motor, with its gearbox, that gives the <b>torque</b> at the <b>speed</b> shown, both at the
+              same time. A motor's no-load speed and its stall torque never happen together. The
+              <a href="../motor-torque/" target="_blank" rel="noopener">Motor Torque Curve</a> tool shows what a motor
+              can do in between.</li>
+            <li>The torque and power already make up for the drivetrain's losses.</li>
+            <li>The torque is for the hardest moment, and a motor's rated torque is usually what it can give all the
+              time. For short climbs, a motor rated for less may be enough if it doesn't get too hot.
+              <a href="https://www.pololu.com/product/994/faqs" target="_blank" rel="noopener">Pololu recommends</a> at
+              most about 25% of the stall torque for brushed motors that run continuously.</li>
+            <li><b>Climbing speed</b>: a motor has more torque when it turns slower, so a robot may climb slowly what it
+              can't climb at top speed. Try different speeds to see how steep it can go. This includes the
+              <b>acceleration</b> of your robot, so set that to 0 for a climb at a steady speed.</li>
+            <li>A motor draws its stall current when it starts or gets stuck. Choose a motor driver that can handle
+              that, or one that limits the current.</li>
+          </ul>
 
-        <h3>Results, for one motor: </h3>
-        
-        <p>Angular Velocity:</p>
-        <code id="angular_velocity"></code>
-        <select name="angular_velocity_unit" form="inputs">
-            <option value="rad/s" selected>rad/s</option>
-            <option value="rev/min">rev/min</option>
-        </select>
-        <br>
-        <br>
-        
-        <p>Torque: </p>
-        <code id="torque"></code>
-        <select name="torque_unit" form="inputs">
-            <option value="Nm" selected>Nm</option>
-            <option value="kgf-cm">kgf-cm</option>
-            <option value="ozf-in">ozf-in</option>
-        </select>
-        <br>
-        <br>
-        
-        <p>Total Power: </p>
-        <code id="power"></code>
-        <select name="power_unit" form="inputs">
-            <option value="W" selected>W</option>
-            <option value="hp">hp</option>
-        </select>
-        <br>
-        <br>
-        
-        <p>Maximum current [A]: </p>
-        <code id="max_current"></code>
-        <!--only in A-->
-        <br>
-        <br>
-        
-        <p>Battery Pack [Ah]: </p>
-        <code id="battery_pack"></code>
-        <!--only in Ah-->
-        <br>
-        <br>
-        <button onClick="shareResults()">Share Results</button>
-        <br>
+          <h3>Save and share</h3>
+          <ul>
+            <li><b>Copy link</b> copies a link that holds everything you filled in. Anyone who opens it sees the same
+              robot and results. Once you change
+              something, the page's address has it too, so a bookmark works as well.</li>
+            <li><b>Save file</b> downloads the same as a file. <b>Open file</b> brings it back. Your browser's Back
+              button returns to the robot that was there before.</li>
+          </ul>
 
-        <script src="main.js"></script>
-    </body>
+          <p class="mb-0">The formulas are based on RobotShop's <a
+              href="https://community.robotshop.com/blog/show/drive-motor-sizing-tool" target="_blank"
+              rel="noopener">Drive Motor Sizing Tool</a>. Something wrong? <a
+              href="https://github.com/libhal/web-tools/issues" target="_blank" rel="noopener">Report a problem</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast text-bg-dark" role="status" aria-live="polite" aria-atomic="true" id="notice">
+      <div class="d-flex">
+        <div class="toast-body"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"
+          aria-label="Close"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../third_party/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
+  <script src="sizer.js"></script>
+  <script src="presets.js"></script>
+  <script src="page.js"></script>
+</body>
+
 </html>
