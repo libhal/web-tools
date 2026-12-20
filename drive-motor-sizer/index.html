@@ -96,15 +96,6 @@
           </div>
         </div>
         <div>
-          <label class="form-label mb-1" for="efficiency">Drivetrain efficiency</label>
-          <div class="input-group has-validation">
-            <input class="form-control" type="number" step="any" id="efficiency" name="efficiency" value="85"
-              aria-describedby="efficiency-error" />
-            <span class="input-group-text">%</span>
-            <div class="invalid-feedback" id="efficiency-error"></div>
-          </div>
-        </div>
-        <div>
           <label class="form-label mb-1" for="mass_height">Center of mass height (optional)</label>
           <div class="input-group has-validation">
             <input class="form-control" type="number" step="any" id="mass_height" name="mass_height"
@@ -282,12 +273,10 @@
         <dt>Torque of each motor</dt>
         <dd>(acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline)) × mass × wheel diameter ÷ 2 ÷
           motors
-          × 100 ÷ drivetrain efficiency
           <span class="filled-in">(<span data-value="acceleration"></span> m/s² + 9.81 m/s² × sin(<span
             data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> × cos(<span
             data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
-            data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> × 100 ÷ <span
-            data-value="efficiency"></span> = <span data-value="torque"></span> N·m</span></dd>
+            data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> = <span data-value="torque"></span> N·m</span></dd>
         <div id="shift-math" hidden>
           <dt>Weight on the rear wheels</dt>
           <dd>50% + center of mass height ÷ wheelbase × (tan(incline) + acceleration ÷ (9.81 × cos(incline))) × 100%
@@ -353,9 +342,6 @@
               does.</li>
             <li><b>Acceleration</b>: how quickly the robot gets to its top speed. 0.5 m/s² takes 2 seconds to reach
               1 m/s.</li>
-            <li><b>Drivetrain efficiency</b>: how much of the motors' power gets to the wheels. Belts, chains, bearings
-              and extra gears lose the rest. 85% is a reasonable start. Leave out the motor's own losses, since its
-              ratings already include them.</li>
             <li><b>Center of mass height</b> above the ground, and <b>wheelbase</b>, the distance between the front and
               rear axles: fill in both to count how climbing shifts weight to the rear wheels. If you don't know the
               height, guess it from where the battery, motors and arm are. A raised arm makes it higher.</li>
@@ -437,7 +423,10 @@
               wheel does as much of the work as it carries of the weight, so size all motors for that one. It
               needs a driven wheel at every corner and the center of mass about halfway between the axles. A wheel that
               lifts off the ground makes the others work even harder.</li>
-            <li>The torque and power already make up for the drivetrain's losses.</li>
+            <li>The torque and power are what has to reach the <b>wheel</b>. A gearmotor's ratings normally include its
+              gearbox's losses, so one that's mounted on the wheel can be compared directly. If it drives the wheel
+              through a belt, a chain or more gears, use the speed and torque after those, and leave about 15% to
+              spare for their losses.</li>
             <li>The torque is for the hardest moment, and a motor's rated torque is usually what it can give all the
               time. For short climbs, a motor rated for less may be enough if it doesn't get too hot.
               <a href="https://www.pololu.com/product/994/faqs" target="_blank" rel="noopener">Pololu recommends</a> at

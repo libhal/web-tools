@@ -59,10 +59,10 @@ const GRAVITY = 9.81;
  * Sizing Tool, and adds rolling resistance and grip.
  *
  * @param inputs - the robot: `mass` (kg), `motors`, `wheel_diameter` (m),
- * `velocity` (m/s), `incline` (degrees), `acceleration` (m/s²), `efficiency`
- * (%), `rolling` and `grip` (coefficients), `driven_weight` (%), the part of
- * the weight that's on the drive wheels, and optionally `mass_height` (m), how
- * high its center of mass is, and `wheelbase` (m), between its axles
+ * `velocity` (m/s), `incline` (degrees), `acceleration` (m/s²), `rolling` and
+ * `grip` (coefficients), `driven_weight` (%), the part of the weight that's on
+ * the drive wheels, and optionally `mass_height` (m), how high its center of
+ * mass is, and `wheelbase` (m), between its axles
  * @returns what each motor needs: `speed` (rad/s), `torque` (N·m) if all share
  * the work evenly, `rear_torque` (N·m) for the rear ones if they share it like
  * the weight, `needed_torque` (N·m), the highest of these that's known, and
@@ -82,8 +82,7 @@ function sizeMotors(inputs) {
     (inputs.acceleration +
       GRAVITY * Math.sin(incline) +
       GRAVITY * inputs.rolling * Math.cos(incline));
-  const torque =
-    ((force * radius) / inputs.motors) * (100 / inputs.efficiency);
+  const torque = (force * radius) / inputs.motors;
 
   // Climbing and speeding up shift weight to the rear wheels. The center of
   // mass is halfway between the axles.

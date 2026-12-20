@@ -25,7 +25,6 @@ const LIMITS = {
   velocity: { min: 0 },
   incline: { min: 0, max: 90 },
   acceleration: { min: 0 },
-  efficiency: { above: 0, max: 100 },
   rolling: { min: 0 },
   grip: { above: 0 },
   driven_weight: { above: 0, max: 100 },
