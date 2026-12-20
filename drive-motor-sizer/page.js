@@ -120,7 +120,7 @@ function showGrip(inputs, results) {
 function showWeightShift(inputs, results) {
   const limit = results.tip_incline;
   const is_known = Number.isFinite(limit);
-  for (const id of ["#rear-torque-row", "#tip-row", "#shift-math"]) {
+  for (const id of ["#rear-torque-row", "#tip-row"]) {
     $(id).hidden = !is_known;
   }
   $("#rear-torque").textContent = toText(

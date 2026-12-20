@@ -263,60 +263,284 @@
       <a id="torque-curve" target="_blank" rel="noopener" hidden>Open this motor's torque curve</a>
     </section>
 
-    <details id="math">
-      <summary>How it's worked out</summary>
-      <dl>
-        <dt>Speed of each motor</dt>
-        <dd>top speed ÷ (wheel diameter ÷ 2)
-          <span class="filled-in"><span data-value="velocity"></span> m/s ÷ (<span data-value="wheel_diameter"></span> m ÷ 2) =
-            <span data-value="speed"></span> rad/s</span></dd>
-        <dt>Torque of each motor</dt>
-        <dd>(acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline)) × mass × wheel diameter ÷ 2 ÷
-          motors
-          <span class="filled-in">(<span data-value="acceleration"></span> m/s² + 9.81 m/s² × sin(<span
-            data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> × cos(<span
-            data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
-            data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> = <span data-value="torque"></span> N·m</span></dd>
-        <div id="shift-math" hidden>
-          <dt>Weight on the rear wheels</dt>
-          <dd>50% + center of mass height ÷ wheelbase × (tan(incline) + acceleration ÷ (9.81 × cos(incline))) × 100%
-            <span class="filled-in">50% + <span data-value="mass_height"></span> m ÷ <span data-value="wheelbase"></span> m ×
-              (tan(<span data-value="incline"></span>°) + <span data-value="acceleration"></span> m/s² ÷
-              (9.81 m/s² × cos(<span data-value="incline"></span>°))) × 100% =
-              <span data-value="rear_weight"></span>%</span></dd>
-          <dt>Torque of each rear motor, with weight shift</dt>
-          <dd>torque × weight on the rear wheels ÷ 50%
-            <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="rear_weight"></span>% ÷ 50% =
-              <span data-value="rear_torque"></span> N·m</span></dd>
+    <section id="math" aria-labelledby="math-title">
+      <h2 id="math-title">How it's worked out</h2>
+      <p class="note">Pick something to see where it comes from, with your robot's numbers. What each one works out is
+        blue in its picture.</p>
+
+      <!-- Shared by the pictures. Not `hidden`, since some browsers then don't draw the arrowheads. -->
+      <svg class="shared-shapes" width="0" height="0" aria-hidden="true">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0 0 10 5 0 10z" fill="#495057" />
+          </marker>
+          <marker id="answer-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5"
+            orient="auto">
+            <path d="M0 0 10 5 0 10z" fill="#0d6efd" />
+          </marker>
+          <!-- It drives to the right, and 0,0 is on the ground between its wheels -->
+          <g id="robot-shape" stroke="#495057" stroke-width="2">
+            <rect x="-78" y="-72" width="156" height="40" rx="4" fill="#dee2e6" />
+            <circle cx="-50" cy="-24" r="24" fill="#fff" />
+            <circle cx="50" cy="-24" r="24" fill="#fff" />
+          </g>
+          <path id="slope-shape" d="M60 240H520V72.6z" fill="#f1f3f5" stroke="#adb5bd" stroke-width="2" />
+          <path id="axes-shape" d="M130 25V215H500" fill="none" stroke="#adb5bd" stroke-width="2" />
+        </defs>
+      </svg>
+
+      <div class="topics">
+        <div class="nav nav-pills" role="tablist" aria-labelledby="math-title">
+          <button type="button" class="nav-link active" id="speed-tab" data-bs-toggle="pill"
+            data-bs-target="#speed-topic" role="tab" aria-controls="speed-topic" aria-selected="true">Speed</button>
+          <button type="button" class="nav-link" id="torque-tab" data-bs-toggle="pill" data-bs-target="#torque-topic"
+            role="tab" aria-controls="torque-topic" aria-selected="false" tabindex="-1">Torque</button>
+          <button type="button" class="nav-link" id="rear-weight-tab" data-bs-toggle="pill"
+            data-bs-target="#rear-weight-topic" role="tab" aria-controls="rear-weight-topic" aria-selected="false"
+            tabindex="-1">Weight shift</button>
+          <button type="button" class="nav-link" id="rear-torque-tab" data-bs-toggle="pill"
+            data-bs-target="#rear-torque-topic" role="tab" aria-controls="rear-torque-topic" aria-selected="false"
+            tabindex="-1">Torque with weight shift</button>
+          <button type="button" class="nav-link" id="power-tab" data-bs-toggle="pill" data-bs-target="#power-topic"
+            role="tab" aria-controls="power-topic" aria-selected="false" tabindex="-1">Power</button>
+          <button type="button" class="nav-link" id="push-tab" data-bs-toggle="pill" data-bs-target="#push-topic"
+            role="tab" aria-controls="push-topic" aria-selected="false" tabindex="-1">Push on the ground</button>
+          <button type="button" class="nav-link" id="slip-tab" data-bs-toggle="pill" data-bs-target="#slip-topic"
+            role="tab" aria-controls="slip-topic" aria-selected="false" tabindex="-1">Most push before slipping</button>
+          <button type="button" class="nav-link" id="motor-torque-tab" data-bs-toggle="pill"
+            data-bs-target="#motor-torque-topic" role="tab" aria-controls="motor-torque-topic" aria-selected="false"
+            tabindex="-1">What a motor can give</button>
+          <button type="button" class="nav-link" id="lowest-voltage-tab" data-bs-toggle="pill"
+            data-bs-target="#lowest-voltage-topic" role="tab" aria-controls="lowest-voltage-topic"
+            aria-selected="false" tabindex="-1">Lowest voltage</button>
+          <button type="button" class="nav-link" id="climb-tab" data-bs-toggle="pill" data-bs-target="#climb-topic"
+            role="tab" aria-controls="climb-topic" aria-selected="false" tabindex="-1">Steepest climb</button>
         </div>
-        <dt>Power of each motor</dt>
-        <dd>torque × speed, with the weight shift if it's known
-          <span class="filled-in"><span data-value="needed_torque"></span> N·m × <span data-value="speed"></span> rad/s =
-            <span data-value="power"></span> W</span></dd>
-        <dt>How hard the drive wheels push against the ground</dt>
-        <dd>mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on the drive wheels)
-          ÷
-          100 × cos(incline))
-          <span class="filled-in"><span data-value="mass"></span> kg × (<span data-value="acceleration"></span> m/s² +
-            9.81 m/s² × sin(<span data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> ×
-            (100 − <span data-value="driven_weight"></span>) ÷ 100 × cos(<span data-value="incline"></span>°)) = <span
-            data-value="push"></span> N</span></dd>
-        <dt>How hard they can push before they slip</dt>
-        <dd>mass × 9.81 × cos(incline) × weight on the drive wheels ÷ 100 × grip
-          <span class="filled-in"><span data-value="mass"></span> kg × 9.81 m/s² × cos(<span
-            data-value="incline"></span>°) × <span data-value="driven_weight"></span> ÷ 100 × <span
-            data-value="grip"></span> = <span data-value="max_push"></span> N</span></dd>
-        <dt>Torque of the motor that you check, at the needed speed</dt>
-        <dd>stall torque × (1 − needed speed ÷ no-load speed), after scaling both ratings by battery voltage ÷ rated
-          voltage</dd>
-        <dt>Lowest voltage at which that motor can do it</dt>
-        <dd>rated voltage × (needed torque ÷ stall torque + needed speed ÷ no-load speed)</dd>
-        <dt>Steepest incline at the climbing speed</dt>
-        <dd>where the needed torque is all that the motor gives at that speed, or where the wheels slip or the robot
-          tips over, if that's less
-        </dd>
-      </dl>
-    </details>
+
+        <div class="tab-content">
+          <div class="tab-pane active" id="speed-topic" role="tabpanel" aria-labelledby="speed-tab" tabindex="0">
+            <h3>Speed of each motor</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A wheel that turns while its center moves forward at the top speed">
+              <path class="ground" d="M60 225H500" />
+              <circle cx="280" cy="145" r="80" fill="#fff" stroke="#495057" stroke-width="2" />
+              <path class="measure" d="M200 145H280" />
+              <text class="end" x="190" y="150">wheel diameter ÷ 2</text>
+              <path class="arrow" marker-end="url(#arrow)" d="M280 145H440" />
+              <text x="450" y="150">top speed</text>
+              <path class="arrow answer" marker-end="url(#answer-arrow)" d="M203 91.1A94 94 0 0 1 333.9 68" />
+              <text class="end answer" x="212" y="62">motor speed</text>
+            </svg>
+            <p>The faster the robot drives, or the smaller its wheels, the faster they have to turn.</p>
+            <p class="formula">top speed ÷ (wheel diameter ÷ 2)
+              <span class="filled-in"><span data-value="velocity"></span> m/s ÷ (<span
+                data-value="wheel_diameter"></span> m ÷ 2) = <span data-value="speed"></span> rad/s</span></p>
+          </div>
+
+          <div class="tab-pane" id="torque-topic" role="tabpanel" aria-labelledby="torque-tab" tabindex="0">
+            <h3>Torque of each motor</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A robot on an incline. Speeding up, gravity and rolling resistance hold it back, and its wheels turn against them.">
+              <use href="#slope-shape" />
+              <text x="120" y="234">incline</text>
+              <g transform="translate(330 141.7) rotate(-20)">
+                <use href="#robot-shape" />
+                <path class="arrow answer turn" marker-end="url(#answer-arrow)" d="M-63-24A13 13 0 1 1-50-11" />
+                <path class="arrow answer turn" marker-end="url(#answer-arrow)" d="M37-24A13 13 0 1 1 50-11" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-64H-140" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-40H-140" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-12H-140" />
+              </g>
+              <text class="end" x="170" y="133">speeding up</text>
+              <text class="end" x="178" y="157">gravity</text>
+              <text class="end" x="186" y="181">rolling resistance</text>
+              <text class="answer" x="350" y="184">torque on each wheel</text>
+            </svg>
+            <p>Three things hold the robot back: speeding up, gravity on the incline, and rolling resistance. The motors
+              share the work evenly, and bigger wheels take more torque for the same push.</p>
+            <p class="formula">(acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline)) × mass ×
+              wheel diameter ÷ 2 ÷ motors
+              <span class="filled-in">(<span data-value="acceleration"></span> m/s² + 9.81 m/s² × sin(<span
+                data-value="incline"></span>°) + 9.81 m/s² × <span data-value="rolling"></span> × cos(<span
+                data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
+                data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> = <span
+                data-value="torque"></span> N·m</span></p>
+          </div>
+
+          <div class="tab-pane" id="rear-weight-topic" role="tabpanel" aria-labelledby="rear-weight-tab" tabindex="0">
+            <h3>Weight on the rear wheels</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A robot on an incline. Straight below its center of mass is a point closer to the rear wheels, which press harder on the ground than the front ones.">
+              <use href="#slope-shape" />
+              <g transform="translate(330 141.7) rotate(-20)">
+                <use href="#robot-shape" />
+                <path class="measure" d="M-50-88H50M-50-94V-82M50-94V-82" />
+                <path class="measure" d="M100 0V-52M94-52H106" />
+                <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-50 4V56" />
+                <path class="arrow" marker-end="url(#arrow)" d="M50 4V26" />
+              </g>
+              <path class="helper" d="M312.2 92.8V148" />
+              <circle cx="312.2" cy="92.8" r="5" fill="#495057" />
+              <text class="end" x="290" y="38">wheelbase</text>
+              <text x="426" y="66">center of mass</text>
+              <text x="426" y="84">height</text>
+              <text class="end answer" x="286" y="228">weight on the rear</text>
+              <text x="398" y="158">on the front</text>
+            </svg>
+            <p>On an incline, the center of mass (the dot) is above a point closer to the rear wheels, so they carry more
+              of the weight. Speeding up adds to that. A higher center of mass or a shorter robot makes it worse.</p>
+            <p class="formula">50% + center of mass height ÷ wheelbase × (tan(incline) + acceleration ÷ (9.81 ×
+              cos(incline))) × 100%
+              <span class="filled-in">50% + <span data-value="mass_height"></span> m ÷ <span
+                data-value="wheelbase"></span> m × (tan(<span data-value="incline"></span>°) + <span
+                data-value="acceleration"></span> m/s² ÷ (9.81 m/s² × cos(<span data-value="incline"></span>°))) × 100%
+                = <span data-value="rear_weight"></span>%</span></p>
+            <p class="note">This needs the center of mass height and the wheelbase.</p>
+          </div>
+
+          <div class="tab-pane" id="rear-torque-topic" role="tabpanel" aria-labelledby="rear-torque-tab" tabindex="0">
+            <h3>Torque of each rear motor, with weight shift</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A robot on an incline. Its rear wheels push harder than its front wheels.">
+              <use href="#slope-shape" />
+              <g transform="translate(330 141.7) rotate(-20)">
+                <use href="#robot-shape" />
+                <path class="arrow answer turn" marker-end="url(#answer-arrow)" d="M-63-24A13 13 0 1 1-50-11" />
+                <path class="arrow turn" marker-end="url(#arrow)" d="M37-24A13 13 0 1 1 50-11" />
+                <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H20" />
+                <path class="arrow" marker-end="url(#arrow)" d="M40 14H72" />
+              </g>
+              <text class="answer" x="300" y="200">rear wheels push more</text>
+              <text x="398" y="158">front wheels less</text>
+            </svg>
+            <p>A wheel with more weight on it can push harder before it slips. So on a climb, the rear motors may have to
+              do more than their even share.</p>
+            <p class="formula">torque × weight on the rear wheels ÷ 50%
+              <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="rear_weight"></span>% ÷
+                50% = <span data-value="rear_torque"></span> N·m</span></p>
+            <p class="note">This needs the center of mass height, the wheelbase, and a motor for every wheel.</p>
+          </div>
+
+          <div class="tab-pane" id="power-topic" role="tabpanel" aria-labelledby="power-tab" tabindex="0">
+            <h3>Power of each motor</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A rectangle as wide as the speed and as high as the torque. Its area is the power.">
+              <rect x="130" y="85" width="240" height="130" fill="#cfe2ff" stroke="#0d6efd" stroke-width="2" />
+              <use href="#axes-shape" />
+              <text class="end" x="120" y="90">torque</text>
+              <text class="middle" x="370" y="236">speed</text>
+              <text class="middle answer" x="250" y="155">power</text>
+            </svg>
+            <p>Power is the area: twice the torque or twice the speed takes twice the power.</p>
+            <p class="formula">torque × speed, with the weight shift if it's known
+              <span class="filled-in"><span data-value="needed_torque"></span> N·m × <span data-value="speed"></span>
+                rad/s = <span data-value="power"></span> W</span></p>
+          </div>
+
+          <div class="tab-pane" id="push-topic" role="tabpanel" aria-labelledby="push-tab" tabindex="0">
+            <h3>How hard the drive wheels push against the ground</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A robot on an incline. Its wheels push it up the incline, against speeding up and gravity.">
+              <use href="#slope-shape" />
+              <g transform="translate(330 141.7) rotate(-20)">
+                <use href="#robot-shape" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-64H-140" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-40H-140" />
+                <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H72" />
+              </g>
+              <text class="end" x="170" y="133">speeding up</text>
+              <text class="end" x="178" y="157">gravity</text>
+              <text class="answer" x="350" y="184">push</text>
+            </svg>
+            <p>The wheels have to push as hard as speeding up and gravity hold the robot back. Rolling resistance only
+              counts for wheels without a motor, such as casters: a drive wheel's own takes torque, but no grip.</p>
+            <p class="formula">mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on
+              the drive wheels) ÷ 100 × cos(incline))
+              <span class="filled-in"><span data-value="mass"></span> kg × (<span data-value="acceleration"></span> m/s²
+                + 9.81 m/s² × sin(<span data-value="incline"></span>°) + 9.81 m/s² × <span
+                data-value="rolling"></span> × (100 − <span data-value="driven_weight"></span>) ÷ 100 × cos(<span
+                data-value="incline"></span>°)) = <span data-value="push"></span> N</span></p>
+          </div>
+
+          <div class="tab-pane" id="slip-topic" role="tabpanel" aria-labelledby="slip-tab" tabindex="0">
+            <h3>How hard they can push before they slip</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A robot on an incline. Its weight presses the wheels onto the ground, which limits how hard they can push along it.">
+              <use href="#slope-shape" />
+              <g transform="translate(330 141.7) rotate(-20)">
+                <use href="#robot-shape" />
+                <path class="arrow" marker-end="url(#arrow)" d="M0-120V-76" />
+                <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H72" />
+              </g>
+              <text class="end" x="280" y="32">weight pressing down</text>
+              <text class="answer" x="350" y="184">most push</text>
+            </svg>
+            <p>The harder the wheels are pressed onto the ground, the harder they can push. A steeper incline presses them
+              on less, and weight on casters doesn't help.</p>
+            <p class="formula">mass × 9.81 × cos(incline) × weight on the drive wheels ÷ 100 × grip
+              <span class="filled-in"><span data-value="mass"></span> kg × 9.81 m/s² × cos(<span
+                data-value="incline"></span>°) × <span data-value="driven_weight"></span> ÷ 100 × <span
+                data-value="grip"></span> = <span data-value="max_push"></span> N</span></p>
+          </div>
+
+          <div class="tab-pane" id="motor-torque-topic" role="tabpanel" aria-labelledby="motor-torque-tab" tabindex="0">
+            <h3>Torque of the motor that you check, at the needed speed</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="A line that falls from the stall torque at no speed to no torque at the no-load speed. The motor's torque is where the needed speed meets it.">
+              <use href="#axes-shape" />
+              <path class="line" d="M130 55 470 215" />
+              <path class="helper" d="M290 215V130.3H130" />
+              <circle cx="290" cy="130.3" r="6" fill="#0d6efd" />
+              <text class="end" x="120" y="60">stall torque</text>
+              <text class="end answer" x="120" y="135">its torque</text>
+              <text class="middle" x="290" y="236">needed speed</text>
+              <text class="middle" x="450" y="236">no-load speed</text>
+            </svg>
+            <p>The faster a motor turns, the less torque it has left. It gives its stall torque only when it stands still,
+              and none at its no-load speed.</p>
+            <p class="formula">stall torque × (1 − needed speed ÷ no-load speed), after scaling both ratings by battery
+              voltage ÷ rated voltage</p>
+          </div>
+
+          <div class="tab-pane" id="lowest-voltage-topic" role="tabpanel" aria-labelledby="lowest-voltage-tab"
+            tabindex="0">
+            <h3>Lowest voltage at which that motor can do it</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="The motor's line at its rated voltage, and a lower one at a lower voltage that just reaches the needed speed and torque.">
+              <use href="#axes-shape" />
+              <path class="line" d="M130 55 470 215" />
+              <path class="line answer" d="M130 128.2 314.4 215" />
+              <path class="helper" d="M240 215V180H130" />
+              <circle cx="240" cy="180" r="6" fill="#495057" />
+              <text x="262" y="106">at the rated voltage</text>
+              <text class="answer" x="290" y="194">lowest voltage</text>
+              <text class="end" x="120" y="185">needed torque</text>
+              <text class="middle" x="240" y="236">needed speed</text>
+            </svg>
+            <p>A lower voltage moves the motor's whole line down. The lowest one that works is where the line just reaches
+              the torque and speed that the robot needs (the dot).</p>
+            <p class="formula">rated voltage × (needed torque ÷ stall torque + needed speed ÷ no-load speed)</p>
+          </div>
+
+          <div class="tab-pane" id="climb-topic" role="tabpanel" aria-labelledby="climb-tab" tabindex="0">
+            <h3>Steepest incline at the climbing speed</h3>
+            <svg class="diagram" viewBox="0 0 560 260" role="img"
+              aria-label="Three inclines: one where the motor isn't strong enough, a steeper one where the wheels slip, and the steepest, where the robot tips over.">
+              <path class="ground" d="M60 240H520M60 240 460 27.3M60 240 310 15" />
+              <path class="line answer" d="M60 240 520 125.3" />
+              <use href="#robot-shape" transform="translate(400 155.2) rotate(-14) scale(0.7)" />
+              <text x="320" y="24">robot tips over</text>
+              <text x="468" y="34">wheels slip</text>
+              <text class="end answer" x="520" y="176">motor's limit</text>
+            </svg>
+            <p>A steeper incline can stop the robot in three ways. Whichever comes first is the limit: here it's the
+              motor, but it can be any of them.</p>
+            <p class="formula">where the needed torque is all that the motor gives at that speed, or where the wheels slip
+              or the robot tips over, if that's less</p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="modal fade" tabindex="-1" id="help" aria-labelledby="help-title">
