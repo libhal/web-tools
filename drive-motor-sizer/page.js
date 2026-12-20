@@ -445,10 +445,10 @@ function usePreset(name) {
   const preset = PRESETS[name];
   const robot = {
     ...JSON.parse(toJson()),
+    climb_speed: "",
     ...preset,
     ...SURFACES[preset.surface],
     name,
-    climb_speed: "",
   };
   return replaceRobot(JSON.stringify(robot));
 }

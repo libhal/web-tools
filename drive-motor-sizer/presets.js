@@ -59,11 +59,12 @@ const PRESETS = {
     surface: "Hard floor",
     driven_weight: 70,
   },
-  // The rules allow 50 kg, and say to expect gravel and steep slopes. This is
-  // walking speed, on about the steepest incline that gravel has grip for.
+  // The rules allow 50 kg, plus up to 5 kg that it carries, and say to expect
+  // gravel and steep slopes. This is walking speed, on about the steepest
+  // incline that gravel has grip for. It can climb slower than that.
   // https://urc.marssociety.org/home/requirements-guidelines
   "URC Mars rover": {
-    mass: 50,
+    mass: 55,
     mass_unit: "kg",
     motors: 4,
     wheel_diameter: 1,
@@ -76,5 +77,7 @@ const PRESETS = {
     efficiency: 85,
     surface: "Packed gravel",
     driven_weight: 100,
+    climb_speed: 0.7,
+    climb_speed_unit: "m/s",
   },
 };
