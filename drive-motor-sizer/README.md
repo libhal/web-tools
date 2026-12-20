@@ -1,39 +1,26 @@
-# Electric Driver Motor Sizer
+# Drive Motor Sizer
 
-## Required Inputs
+Works out how strong and fast a wheeled robot's motors need to be, from its
+mass, wheels and how it should move. It's meant to replace RobotShop's
+[Drive Motor Sizing Tool](https://community.robotshop.com/blog/show/drive-motor-sizing-tool),
+and starts from the same formulas. It also counts rolling resistance and weight
+shift, warns when the robot would slip or tip over, checks a motor's ratings,
+and saves and shares a robot.
 
-- Total mass
-- Number of drive wheels
-- Radius of wheel
+- `sizer.js`: the units, surfaces and formulas
+- `presets.js`: robots to start from
+- `page.js`: the inputs, results, links and files
 
-### Velocity Requirement
+## Links and files
 
-- Desired Linear Velocity
+Both hold the same JSON: the name and value of every field of the form, and
+`"tool": "drive-motor-sizer"`. Results aren't in it, since the page works them
+out again.
 
-### Torque Requirement
+A file is that JSON. A link has it after the `#`, compressed with zlib's
+deflate, in base64 with `-` and `_` for `+` and `/`, and without the `=` at the
+end. Browsers don't send that part of a link to the server.
 
-- Desired acceleration: use 0 to indicate stall torque
-- Maximum incline: How steep of an incline do you expect
-
-### Operating time
-
-- Desired operating time
-- Efficiency (?) & percentage of time at various inclines
-
-## Outputs
-
-### Velocity
-
-- Motor RPM
-
-### Torque
-
-- Motor torque
-  - This does NOT mean rated torque of the motor. This is just the amount of
-    torque required to move the robot. Many motor ratings are placed in a spot
-    where they can be used continuously until the lifetime of the motor has
-    elapsed. In robotics we rarely have a robot at its rating at all times.
-
-### Operating time
-
-- Watt-hour of battery
+Old links and files should keep working. When adding a field, give it a default
+in `restore()` for links and files that don't have it, and don't rename fields
+or units.
