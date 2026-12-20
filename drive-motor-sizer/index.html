@@ -424,11 +424,11 @@
           <div class="tab-pane" id="power-topic" role="tabpanel" aria-labelledby="power-tab" tabindex="0">
             <h3>Power of each motor</h3>
             <svg class="diagram" viewBox="0 0 560 260" role="img"
-              aria-label="A rectangle as wide as the speed and as high as the torque. Its area is the power.">
+              aria-label="A rectangle as wide as the torque and as high as the speed. Its area is the power.">
               <rect x="130" y="85" width="240" height="130" fill="#cfe2ff" stroke="#0d6efd" stroke-width="2" />
               <use href="#axes-shape" />
-              <text class="end" x="120" y="90">torque</text>
-              <text class="middle" x="370" y="236">speed</text>
+              <text class="end" x="120" y="90">speed</text>
+              <text class="middle" x="370" y="236">torque</text>
               <text class="middle answer" x="250" y="155">power</text>
             </svg>
             <p>Power is the area: twice the torque or twice the speed takes twice the power.</p>
@@ -486,15 +486,15 @@
           <div class="tab-pane" id="motor-torque-topic" role="tabpanel" aria-labelledby="motor-torque-tab" tabindex="0">
             <h3>Torque of the motor that you check, at the needed speed</h3>
             <svg class="diagram" viewBox="0 0 560 260" role="img"
-              aria-label="A line that falls from the stall torque at no speed to no torque at the no-load speed. The motor's torque is where the needed speed meets it.">
+              aria-label="A line that falls from the no-load speed at no torque to the stall torque at no speed. The motor's torque is where the needed speed meets it.">
               <use href="#axes-shape" />
               <path class="line" d="M130 55 470 215" />
-              <path class="helper" d="M290 215V130.3H130" />
-              <circle cx="290" cy="130.3" r="6" fill="#0d6efd" />
-              <text class="end" x="120" y="60">stall torque</text>
-              <text class="end answer" x="120" y="135">its torque</text>
-              <text class="middle" x="290" y="236">needed speed</text>
-              <text class="middle" x="450" y="236">no-load speed</text>
+              <path class="helper" d="M130 143H317V215" />
+              <circle cx="317" cy="143" r="6" fill="#0d6efd" />
+              <text class="end" x="120" y="60">no-load speed</text>
+              <text class="end" x="120" y="148">needed speed</text>
+              <text class="middle answer" x="317" y="236">its torque</text>
+              <text class="middle" x="450" y="236">stall torque</text>
             </svg>
             <p>The faster a motor turns, the less torque it has left. It gives its stall torque only when it stands still,
               and none at its no-load speed.</p>
@@ -509,13 +509,13 @@
               aria-label="The motor's line at its rated voltage, and a lower one at a lower voltage that just reaches the needed speed and torque.">
               <use href="#axes-shape" />
               <path class="line" d="M130 55 470 215" />
-              <path class="line answer" d="M130 128.2 314.4 215" />
-              <path class="helper" d="M240 215V180H130" />
-              <circle cx="240" cy="180" r="6" fill="#495057" />
+              <path class="line answer" d="M130 128.6 313.6 215" />
+              <path class="helper" d="M130 163.8H204.8V215" />
+              <circle cx="204.8" cy="163.8" r="6" fill="#495057" />
               <text x="262" y="106">at the rated voltage</text>
               <text class="answer" x="290" y="194">lowest voltage</text>
-              <text class="end" x="120" y="185">needed torque</text>
-              <text class="middle" x="240" y="236">needed speed</text>
+              <text class="end" x="120" y="169">needed speed</text>
+              <text class="middle" x="205" y="236">needed torque</text>
             </svg>
             <p>A lower voltage moves the motor's whole line down. The lowest one that works is where the line just reaches
               the torque and speed that the robot needs (the dot).</p>
