@@ -1,5 +1,44 @@
-# webtools
-A tools to help with calculations for embedded software development, robotics, electrical engineering with the goal of being easy to use, interactive, and sharable, 
+<div align="center">
+
+<img src="resources/images/libhal-160.png" alt="" width="120" height="120" />
+
+# libhal web tools
+
+They run in your browser, with nothing to install.
+
+**[Open the web tools](https://libhal.github.io/web-tools/)**
+
+</div>
+
+## Connect to a device
+
+These need a browser that can open serial ports: use Chrome or Edge on a
+computer.
+
+| Tool | What it does |
+| --- | --- |
+| **[CanOpener](https://libhal.github.io/web-tools/can-opener/)** | Watch and send CAN messages with a CanOpener USB adapter, and update its firmware. [Older version](https://libhal.github.io/web-tools/can/) |
+| **[Web Serial](https://libhal.github.io/web-serial/)** | A serial terminal for your microcontroller. It has [its own repository](https://github.com/libhal/web-serial). |
+| **[STM32 Flasher](https://libhal.github.io/web-tools/stm-flasher/)** | Install CMSIS-DAP debugger or CanOpener firmware on a libhal STM32 board, or erase it. |
+
+## Choose a motor
+
+| Tool | What it does |
+| --- | --- |
+| **[Motor Torque Curve](https://libhal.github.io/web-tools/motor-torque/)** | Plot a motor's speed and current against its torque from its ratings, and share the curve as a link. |
+| **[Drive Motor Sizer](https://libhal.github.io/web-tools/drive-motor-sizer/)** | Work out how strong and fast a wheeled robot's motors need to be, and check a motor against that. |
+
+## Work on the tools
+
+Each tool is a folder of plain HTML, CSS and JavaScript, with no build step. To
+try your changes, start a web server in this folder and open
+<http://localhost:8000>:
+
+```bash
+python3 -m http.server 8000
+```
+
+The website updates on its own when a change is merged into `main`.
 
 ## How we use AI
 
@@ -24,3 +63,9 @@ reads it before it's merged. That's for:
   redraw.
 
 If you aren't sure which one fits, choose AI:W.
+
+## Links
+
+[libhal documentation](https://libhal.github.io/) ·
+[Report a problem](https://github.com/libhal/web-tools/issues) ·
+[License: Apache 2.0](LICENSE)
