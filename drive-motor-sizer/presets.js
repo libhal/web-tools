@@ -69,7 +69,7 @@ const PRESETS = {
     wheel_diameter_unit: "ft",
     velocity: 1.4,
     velocity_unit: "m/s",
-    incline: 27,
+    incline: 25,
     acceleration: 0.2,
     acceleration_unit: "m/s²",
     surface: "Packed gravel",

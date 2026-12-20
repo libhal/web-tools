@@ -445,28 +445,29 @@
           <div class="tab-pane" id="push-topic" role="tabpanel" aria-labelledby="push-tab" tabindex="0">
             <h3>How hard the drive wheels push against the ground</h3>
             <svg class="diagram" viewBox="0 0 560 260" role="img"
-              aria-label="A robot on an incline. Its wheels push it up the incline, against its inertia and gravity.">
+              aria-label="A robot on an incline. Its wheels push it up the incline, against its inertia, gravity and rolling resistance.">
               <use href="#slope-shape" />
               <g transform="translate(330 141.7) rotate(-20)">
                 <use href="#robot-shape" />
                 <path class="arrow" marker-end="url(#arrow)" d="M-84-64H-140" />
                 <path class="arrow" marker-end="url(#arrow)" d="M-84-40H-140" />
+                <path class="arrow" marker-end="url(#arrow)" d="M-84-12H-140" />
                 <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H72" />
               </g>
               <text class="end" x="170" y="133">inertia</text>
               <text class="end" x="178" y="157">gravity's downhill pull</text>
+              <text class="end" x="186" y="181">rolling resistance</text>
               <text class="answer" x="350" y="184">push</text>
             </svg>
-            <p>The wheels have to push as hard as inertia and gravity hold the robot back. Rolling resistance only
-              counts for wheels without a motor, such as casters: a drive wheel's own takes torque, but no grip. That's true on hard ground. On soft ground, such as grass or loose
-              sand, the wheels also have to climb out of their own ruts, so they slip sooner than this says.</p>
-            <p class="formula">mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on
-              the drive wheels) ÷ 100 × cos(incline))
+            <p>The wheels have to push as hard as inertia, gravity and rolling resistance hold the robot back. On hard
+              ground, a drive wheel's own rolling resistance takes torque but no grip. On soft ground, such as grass or
+              loose sand, it takes both. This always counts all of it, to be safe.</p>
+            <p class="formula">mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline))
               <span class="filled-in"><span data-value="mass"></span> kg × (<span data-value="acceleration"></span> m/s²
                 + 9.81 m/s² × sin(<span data-value="incline"></span>°) + 9.81 m/s² × <span
-                data-value="rolling"></span> × (100 − <span data-value="driven_weight"></span>) ÷ 100 × cos(<span
-                data-value="incline"></span>°)) = <span data-value="push"></span> N</span></p>
-            <p class="note">Sources: <a href="https://web.mae.ufl.edu/designlab/motors/EML2322L%20Drive%20Wheel%20Motor%20Torque%20Calculations.pdf" target="_blank" rel="noopener">University of Florida's Drive Wheel Motor Torque Calculations</a>, steps 2 and 3, and <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=51" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, equation 2.6, for a drive wheel's rolling resistance.</p>
+                data-value="rolling"></span> × cos(<span data-value="incline"></span>°)) = <span
+                data-value="push"></span> N</span></p>
+            <p class="note">Sources: <a href="https://web.mae.ufl.edu/designlab/motors/EML2322L%20Drive%20Wheel%20Motor%20Torque%20Calculations.pdf" target="_blank" rel="noopener">University of Florida's Drive Wheel Motor Torque Calculations</a>, steps 1 to 4, and <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=51" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, section 2.4.2, for rolling resistance on hard and soft ground.</p>
           </div>
 
           <div class="tab-pane" id="slip-topic" role="tabpanel" aria-labelledby="slip-tab" tabindex="0">
@@ -594,8 +595,7 @@
               coefficient.</li>
             <li><b>Weight on the drive wheels</b>: 100% if every wheel has a motor. Casters carry part of the weight,
               which the drive wheels then can't use to grip.</li>
-            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it, since real ground varies. On soft
-              ground, such as grass or loose sand, they slip sooner than the page says.</li>
+            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it, since real ground varies.</li>
           </ul>
 
           <table class="table table-sm">

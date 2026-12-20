@@ -105,19 +105,13 @@ function sizeMotors(inputs) {
   const needed_torque = Number.isFinite(rear_torque) ? rear_torque : torque;
   const power = needed_torque * speed;
 
-  // A drive wheel's own rolling resistance takes torque, but no grip. The
-  // other wheels have to be pushed along.
+  // On hard ground, a drive wheel's own rolling resistance takes torque but no
+  // grip. On soft ground it takes both, so always count it, to be safe.
   const driven = inputs.driven_weight / 100;
-  const other_rolling = inputs.rolling * (1 - driven);
-  const push =
-    inputs.mass *
-    (inputs.acceleration +
-      GRAVITY * Math.sin(incline) +
-      GRAVITY * other_rolling * Math.cos(incline));
   const max_push =
     inputs.mass * GRAVITY * Math.cos(incline) * driven * inputs.grip;
   // The incline where both are the same
-  const slope = driven * inputs.grip - other_rolling;
+  const slope = driven * inputs.grip - inputs.rolling;
   const grip_incline =
     Math.atan(slope) -
     Math.asin(inputs.acceleration / (GRAVITY * Math.hypot(1, slope)));
@@ -128,9 +122,9 @@ function sizeMotors(inputs) {
     rear_torque,
     needed_torque,
     power,
-    push,
+    push: force,
     max_push,
-    grip_used: (100 * push) / max_push,
+    grip_used: (100 * force) / max_push,
     grip_incline: (grip_incline * 180) / Math.PI,
     rear_weight: 100 * Math.min(1, rear_share),
     tip_incline: (tip_incline * 180) / Math.PI,
