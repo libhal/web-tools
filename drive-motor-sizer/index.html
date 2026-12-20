@@ -335,12 +335,13 @@
             <p class="formula">top speed ÷ (wheel diameter ÷ 2)
               <span class="filled-in"><span data-value="velocity"></span> m/s ÷ (<span
                 data-value="wheel_diameter"></span> m ÷ 2) = <span data-value="speed"></span> rad/s</span></p>
+            <p class="note">Source: <a href="https://openstax.org/books/university-physics-volume-1/pages/11-1-rolling-motion" target="_blank" rel="noopener">OpenStax University Physics, 11.1 Rolling Motion</a>.</p>
           </div>
 
           <div class="tab-pane" id="torque-topic" role="tabpanel" aria-labelledby="torque-tab" tabindex="0">
             <h3>Torque of each motor</h3>
             <svg class="diagram" viewBox="0 0 560 260" role="img"
-              aria-label="A robot on an incline. Speeding up, gravity and rolling resistance hold it back, and its wheels turn against them.">
+              aria-label="A robot on an incline. Its inertia, gravity and rolling resistance hold it back, and its wheels turn against them.">
               <use href="#slope-shape" />
               <text x="120" y="234">incline</text>
               <g transform="translate(330 141.7) rotate(-20)">
@@ -351,12 +352,12 @@
                 <path class="arrow" marker-end="url(#arrow)" d="M-84-40H-140" />
                 <path class="arrow" marker-end="url(#arrow)" d="M-84-12H-140" />
               </g>
-              <text class="end" x="170" y="133">speeding up</text>
-              <text class="end" x="178" y="157">gravity</text>
+              <text class="end" x="170" y="133">inertia</text>
+              <text class="end" x="178" y="157">gravity's downhill pull</text>
               <text class="end" x="186" y="181">rolling resistance</text>
               <text class="answer" x="350" y="184">torque on each wheel</text>
             </svg>
-            <p>Three things hold the robot back: speeding up, gravity on the incline, and rolling resistance. The motors
+            <p>Three things hold the robot back: its inertia while it speeds up, gravity on the incline, and rolling resistance. The motors
               share the work evenly, and bigger wheels take more torque for the same push.</p>
             <p class="formula">(acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × cos(incline)) × mass ×
               wheel diameter ÷ 2 ÷ motors
@@ -365,6 +366,7 @@
                 data-value="incline"></span>°)) × <span data-value="mass"></span> kg × <span
                 data-value="wheel_diameter"></span> m ÷ 2 ÷ <span data-value="motors"></span> = <span
                 data-value="torque"></span> N·m</span></p>
+            <p class="note">Source: <a href="https://web.mae.ufl.edu/designlab/motors/EML2322L%20Drive%20Wheel%20Motor%20Torque%20Calculations.pdf" target="_blank" rel="noopener">University of Florida's Drive Wheel Motor Torque Calculations</a>, steps 1 to 5. We also count that an incline takes some weight off the wheels, which lowers the rolling resistance a little.</p>
           </div>
 
           <div class="tab-pane" id="rear-weight-topic" role="tabpanel" aria-labelledby="rear-weight-tab" tabindex="0">
@@ -395,7 +397,8 @@
                 data-value="wheelbase"></span> m × (tan(<span data-value="incline"></span>°) + <span
                 data-value="acceleration"></span> m/s² ÷ (9.81 m/s² × cos(<span data-value="incline"></span>°))) × 100%
                 = <span data-value="rear_weight"></span>%</span></p>
-            <p class="note">This needs the center of mass height and the wheelbase.</p>
+            <p class="note">This needs the center of mass height and the wheelbase. It stops at 100%, where the robot tips over.</p>
+            <p class="note">Source: <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=105" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, equation 3.16. Ours is the same, for a center of mass halfway between the axles and no air resistance.</p>
           </div>
 
           <div class="tab-pane" id="rear-torque-topic" role="tabpanel" aria-labelledby="rear-torque-tab" tabindex="0">
@@ -419,6 +422,7 @@
               <span class="filled-in"><span data-value="torque"></span> N·m × <span data-value="rear_weight"></span>% ÷
                 50% = <span data-value="rear_torque"></span> N·m</span></p>
             <p class="note">This needs the center of mass height, the wheelbase, and a motor for every wheel.</p>
+            <p class="note">We worked this out from the weight on the rear wheels, for wheels that all use the same part of their grip. <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=104" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, section 3.3.10, explains why the weight shift matters.</p>
           </div>
 
           <div class="tab-pane" id="power-topic" role="tabpanel" aria-labelledby="power-tab" tabindex="0">
@@ -435,12 +439,13 @@
             <p class="formula">torque × speed, with the weight shift if it's known
               <span class="filled-in"><span data-value="needed_torque"></span> N·m × <span data-value="speed"></span>
                 rad/s = <span data-value="power"></span> W</span></p>
+            <p class="note">Sources: <a href="https://openstax.org/books/university-physics-volume-1/pages/10-8-work-and-power-for-rotational-motion" target="_blank" rel="noopener">OpenStax University Physics, 10.8 Work and Power for Rotational Motion</a>, and <a href="http://lancet.mit.edu/motors/motors3.html" target="_blank" rel="noopener">MIT's Understanding D.C. Motor Characteristics</a>.</p>
           </div>
 
           <div class="tab-pane" id="push-topic" role="tabpanel" aria-labelledby="push-tab" tabindex="0">
             <h3>How hard the drive wheels push against the ground</h3>
             <svg class="diagram" viewBox="0 0 560 260" role="img"
-              aria-label="A robot on an incline. Its wheels push it up the incline, against speeding up and gravity.">
+              aria-label="A robot on an incline. Its wheels push it up the incline, against its inertia and gravity.">
               <use href="#slope-shape" />
               <g transform="translate(330 141.7) rotate(-20)">
                 <use href="#robot-shape" />
@@ -448,18 +453,20 @@
                 <path class="arrow" marker-end="url(#arrow)" d="M-84-40H-140" />
                 <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H72" />
               </g>
-              <text class="end" x="170" y="133">speeding up</text>
-              <text class="end" x="178" y="157">gravity</text>
+              <text class="end" x="170" y="133">inertia</text>
+              <text class="end" x="178" y="157">gravity's downhill pull</text>
               <text class="answer" x="350" y="184">push</text>
             </svg>
-            <p>The wheels have to push as hard as speeding up and gravity hold the robot back. Rolling resistance only
-              counts for wheels without a motor, such as casters: a drive wheel's own takes torque, but no grip.</p>
+            <p>The wheels have to push as hard as inertia and gravity hold the robot back. Rolling resistance only
+              counts for wheels without a motor, such as casters: a drive wheel's own takes torque, but no grip. That's true on hard ground. On soft ground, such as grass or loose
+              sand, the wheels also have to climb out of their own ruts, so they slip sooner than this says.</p>
             <p class="formula">mass × (acceleration + 9.81 × sin(incline) + 9.81 × rolling resistance × (100 − weight on
               the drive wheels) ÷ 100 × cos(incline))
               <span class="filled-in"><span data-value="mass"></span> kg × (<span data-value="acceleration"></span> m/s²
                 + 9.81 m/s² × sin(<span data-value="incline"></span>°) + 9.81 m/s² × <span
                 data-value="rolling"></span> × (100 − <span data-value="driven_weight"></span>) ÷ 100 × cos(<span
                 data-value="incline"></span>°)) = <span data-value="push"></span> N</span></p>
+            <p class="note">Sources: <a href="https://web.mae.ufl.edu/designlab/motors/EML2322L%20Drive%20Wheel%20Motor%20Torque%20Calculations.pdf" target="_blank" rel="noopener">University of Florida's Drive Wheel Motor Torque Calculations</a>, steps 2 and 3, and <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=51" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, equation 2.6, for a drive wheel's rolling resistance.</p>
           </div>
 
           <div class="tab-pane" id="slip-topic" role="tabpanel" aria-labelledby="slip-tab" tabindex="0">
@@ -472,15 +479,17 @@
                 <path class="arrow" marker-end="url(#arrow)" d="M0-120V-76" />
                 <path class="arrow answer" marker-end="url(#answer-arrow)" d="M-62 14H72" />
               </g>
-              <text class="end" x="280" y="32">weight pressing down</text>
+              <text class="end" x="280" y="32">weight pressing on the ground</text>
               <text class="answer" x="350" y="184">most push</text>
             </svg>
             <p>The harder the wheels are pressed onto the ground, the harder they can push. A steeper incline presses them
-              on less, and weight on casters doesn't help.</p>
+              on less, and weight on casters doesn't help. The part on the drive wheels is what you typed in, even though climbing
+              shifts weight to the rear.</p>
             <p class="formula">mass × 9.81 × cos(incline) × weight on the drive wheels ÷ 100 × grip
               <span class="filled-in"><span data-value="mass"></span> kg × 9.81 m/s² × cos(<span
                 data-value="incline"></span>°) × <span data-value="driven_weight"></span> ÷ 100 × <span
                 data-value="grip"></span> = <span data-value="max_push"></span> N</span></p>
+            <p class="note">Sources: <a href="https://openstax.org/books/university-physics-volume-1/pages/6-2-friction" target="_blank" rel="noopener">OpenStax University Physics, 6.2 Friction</a>, and <a href="https://web.mae.ufl.edu/designlab/motors/EML2322L%20Drive%20Wheel%20Motor%20Torque%20Calculations.pdf" target="_blank" rel="noopener">University of Florida's Drive Wheel Motor Torque Calculations</a>, step 6.</p>
           </div>
 
           <div class="tab-pane" id="motor-torque-topic" role="tabpanel" aria-labelledby="motor-torque-tab" tabindex="0">
@@ -500,6 +509,7 @@
               and none at its no-load speed.</p>
             <p class="formula">stall torque × (1 − needed speed ÷ no-load speed), after scaling both ratings by battery
               voltage ÷ rated voltage</p>
+            <p class="note">Sources: <a href="http://lancet.mit.edu/motors/motors3.html" target="_blank" rel="noopener">MIT's Understanding D.C. Motor Characteristics</a>, section 3.1, and <a href="https://people.ece.ubc.ca/leos/pdf/datasheets/Maxon/MaxonSpecs.pdf" target="_blank" rel="noopener">maxon's Key information on motors</a>, for the voltage.</p>
           </div>
 
           <div class="tab-pane" id="lowest-voltage-topic" role="tabpanel" aria-labelledby="lowest-voltage-tab"
@@ -520,6 +530,7 @@
             <p>A lower voltage moves the motor's whole line down. The lowest one that works is where the line just reaches
               the torque and speed that the robot needs (the dot).</p>
             <p class="formula">rated voltage × (needed torque ÷ stall torque + needed speed ÷ no-load speed)</p>
+            <p class="note">We worked this out from the motor's line and how it moves with the voltage, which are in <a href="https://people.ece.ubc.ca/leos/pdf/datasheets/Maxon/MaxonSpecs.pdf" target="_blank" rel="noopener">maxon's Key information on motors</a>.</p>
           </div>
 
           <div class="tab-pane" id="climb-topic" role="tabpanel" aria-labelledby="climb-tab" tabindex="0">
@@ -537,6 +548,7 @@
               motor, but it can be any of them.</p>
             <p class="formula">where the needed torque is all that the motor gives at that speed, or where the wheels slip
               or the robot tips over, if that's less</p>
+            <p class="note">Source: <a href="https://publications.lib.chalmers.se/records/fulltext/225751/local_225751.pdf#page=92" target="_blank" rel="noopener">Chalmers University's Vehicle Dynamics course book</a>, section 3.2.8, for the motor's and the grip's limits. Tipping over is where the weight on the front wheels reaches 0 in its equation 3.16.</p>
           </div>
         </div>
       </div>
@@ -582,7 +594,8 @@
               coefficient.</li>
             <li><b>Weight on the drive wheels</b>: 100% if every wheel has a motor. Casters carry part of the weight,
               which the drive wheels then can't use to grip.</li>
-            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it, since real ground varies.</li>
+            <li><b>Grip used</b> above 100% means that the wheels slip. Stay well below it, since real ground varies. On soft
+              ground, such as grass or loose sand, they slip sooner than the page says.</li>
           </ul>
 
           <table class="table table-sm">
