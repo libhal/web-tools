@@ -18,12 +18,33 @@ const FAST_SERIAL_RATE = 2000000;
 // Firmware before 1.0 runs at this rate
 const OLD_SERIAL_RATE = 115200;
 
+// Bits per second for each choice of CAN bit rate
+const CAN_BIT_RATES = {
+  S0: 10000,
+  S1: 20000,
+  S2: 50000,
+  S3: 100000,
+  S4: 125000,
+  S5: 250000,
+  S6: 500000,
+  S7: 800000,
+  S8: 1000000,
+};
+
 // The firmware that StmDevice.flash() installs, and its answer to `V`
 const LATEST_FIRMWARE = "1.0.0";
 const LATEST_FIRMWARE_ANSWER = "V0010";
 
 // Over a minute of a full 1 Mbit/s bus, in about 10 MB
 const LOG_CAPACITY = 500000;
+
+// Milliseconds between repeats of a saved message
+const DEFAULT_PERIOD = 100;
+const MIN_PERIOD = 5;
+const MAX_PERIOD = 60000;
+
+// How long the bus load graph goes back, in milliseconds
+const GRAPH_DURATION = 10 * 60 * 1000;
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -70,14 +91,14 @@ let audio_context = null;
 let last_beep = -Infinity;
 
 /**
- * Play a short beep, at most twice a second. Does nothing if "Mute" is on, or
- * if the user hasn't interacted with the page yet: browsers block sound until
- * then.
+ * Play a short beep, at most twice a second. Does nothing unless "Beep on
+ * errors" is on, or if the user hasn't interacted with the page yet: browsers
+ * block sound until then.
  */
 function beep() {
   const now = performance.now();
   if (
-    $("#mute").checked ||
+    !$("#beep").checked ||
     !navigator.userActivation.hasBeenActive ||
     now - last_beep < 500
   ) {
@@ -103,7 +124,7 @@ const slcan = new Slcan(
   (text) => device.write(text),
   (frame) => addFrame(frame, false),
   () => {
-    beep();
+    addError("error");
     notify("CanOpener reported an error.");
   }
 );
@@ -154,8 +175,13 @@ function setState(new_state) {
   connect.classList.toggle("btn-danger", open);
   connect.disabled = busy;
   $("#send").disabled = state !== "connected";
-  for (const button of document.querySelectorAll("#saved .send")) {
-    button.disabled = state !== "connected";
+  $("#run-test").disabled = state !== "connected";
+  if (state !== "connected") {
+    load_test?.stop();
+    stopRepeats();
+  }
+  for (const field of document.querySelectorAll("#saved .send, #saved .repeat")) {
+    field.disabled = state !== "connected";
   }
 
   $("#connection-settings").disabled = state !== "disconnected";
@@ -294,6 +320,8 @@ async function openChannel() {
 
 async function disconnect() {
   disconnecting = true;
+  load_test?.stop();
+  stopRepeats();
   if (state === "connected") {
     // Leave the bus, so the device doesn't go on acknowledging messages
     await slcan.command("C", { timeout: 200 });
@@ -308,6 +336,7 @@ async function disconnect() {
  */
 async function handleLost() {
   if (open_port && state !== "upgrading" && !disconnecting) {
+    addError("disconnected");
     await handleClosed();
     notify("The connection to the CanOpener was lost.");
   }
@@ -380,9 +409,16 @@ async function installFirmware() {
 
 const log = new FrameLog(LOG_CAPACITY);
 const latest = new LatestFrames();
+// The bus load each second, as `{ time, percent }`. `percent` is null once after
+// disconnecting.
+let load_samples = [];
+// Bits on the bus since the last sample
+let bus_bits = 0;
 // While paused, what the views show: the log up to frame number `end`, and a
-// copy of the rows by ID. Frames are still stored.
+// copy of the rows by ID and the bus load. Frames are still stored.
 let paused = null;
+// Every frame so far, also the cleared ones
+let frame_total = 0;
 let frames_per_second = 0;
 let draw_requested = false;
 
@@ -410,8 +446,26 @@ const id_view = new RowView(
   false
 );
 
+// The last load test, or null
+let load_test = null;
+
+const graph = new LoadGraph($("#graph canvas"));
+
 const idText = (frame) => toHex(frame.id, frame.extended ? 8 : 3);
-const directionText = (sent) => (sent ? "Sent" : "Received");
+// The text for each kind of row
+const DIRECTIONS = {
+  received: "Received",
+  sent: "Sent",
+  refused: "Refused",
+  "no answer": "No answer",
+  error: "Error",
+  disconnected: "Error",
+};
+// Shown as the data of an error without a message
+const ERROR_TEXTS = {
+  error: "The CanOpener reported an error",
+  disconnected: "The connection was lost",
+};
 const dataText = (frame) =>
   frame.remote
     ? "Remote request"
@@ -420,8 +474,22 @@ const secondsText = (time) => (time / 1000).toFixed(3);
 
 function addFrame(frame, sent) {
   const time = performance.now();
-  log.add(frame, sent, time);
+  log.add(frame, sent ? "sent" : "received", time);
   latest.add(frame, sent, time);
+  bus_bits += frameBits(frame);
+  frame_total++;
+  requestDraw();
+}
+
+/**
+ * Add an error to the log, and beep if the user wants that
+ *
+ * @param {string} kind - one of ROW_KINDS
+ * @param frame - the message that it's about, if any
+ */
+function addError(kind, frame = null) {
+  log.add(frame, kind, performance.now());
+  beep();
   requestDraw();
 }
 
@@ -448,38 +516,51 @@ function draw() {
       return {
         cells: [
           idText(frame),
-          directionText(sent),
+          DIRECTIONS[sent ? "sent" : "received"],
           count.toLocaleString("en"),
           per_second.toFixed(per_second < 10 ? 1 : 0),
           frame.length,
           dataText(frame),
         ],
-        sent,
+        color: sent ? "sent" : "",
       };
     });
   } else {
     log_view.draw(start, end, (number) => {
-      const frame = log.get(number);
+      const { kind, time, frame } = log.get(number);
       return {
         cells: [
-          secondsText(frame.time),
-          directionText(frame.sent),
-          idText(frame),
-          frame.length,
-          dataText(frame),
+          secondsText(time),
+          DIRECTIONS[kind],
+          frame ? idText(frame) : "",
+          frame ? frame.length : "",
+          frame ? dataText(frame) : ERROR_TEXTS[kind],
         ],
-        sent: frame.sent,
+        color: isError(kind) ? "error" : kind === "sent" ? "sent" : "",
       };
     });
   }
 
-  const count = log.end - log.start;
+  if (load_test) {
+    // Also after it stops: the last answers arrive a bit later
+    const { count, elapsed, percent } = load_test;
+    $("#test-result").textContent =
+      `Sent ${count.toLocaleString("en")} messages in ` +
+      `${(elapsed / 1000).toFixed(1)} s, a load of ${percent.toFixed(0)}%`;
+  }
+
+  const rows = log.end - log.start;
+  const count = rows - log.errors;
   const frames = count === 1 ? "frame" : "frames";
-  $("#counter").textContent = paused
+  $("#error-count").textContent =
+    log.errors === 0
+      ? ""
+      : `${log.errors.toLocaleString("en")} ${log.errors === 1 ? "error" : "errors"}`;
+  $("#frame-count").textContent = paused
     ? `Paused, ${(log.end - paused.end).toLocaleString("en")} new`
     : `${count.toLocaleString("en")} ${frames}, ` +
       `${Math.round(frames_per_second).toLocaleString("en")} per second`;
-  $("#save").disabled = count === 0;
+  $("#save").disabled = rows === 0;
   $("#latest").hidden = by_id || log_view.following || end === start;
   $("#empty").hidden = end !== start;
   $("#empty").textContent =
@@ -492,20 +573,28 @@ function draw() {
 function togglePause() {
   paused = paused
     ? null
-    : { end: log.end, rows: latest.rows.map((row) => ({ ...row })) };
+    : {
+        end: log.end,
+        rows: latest.rows.map((row) => ({ ...row })),
+        load_samples: [...load_samples],
+      };
   $("#pause").textContent = paused ? "Resume" : "Pause";
   if (!paused) {
     log_view.restart();
   }
+  drawGraph();
   requestDraw();
 }
 
 function clearTraffic() {
   log.clear();
   latest.clear();
+  load_samples = [];
+  bus_bits = 0;
   if (paused) {
-    paused = { end: log.end, rows: [] };
+    paused = { end: log.end, rows: [], load_samples: [] };
   }
+  drawGraph();
   log_view.restart();
   id_view.restart();
   requestDraw();
@@ -518,33 +607,85 @@ function clearTraffic() {
 function saveTraffic() {
   const lines = ["time_s,direction,id,extended,remote,length,data\n"];
   for (let number = log.start; number < log.end; number++) {
-    const frame = log.get(number);
+    const { kind, time, frame } = log.get(number);
+    const start = `${secondsText(time)},${kind}`;
+    if (!frame) {
+      lines.push(`${start},,,,,\n`);
+      continue;
+    }
     const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
     lines.push(
-      `${secondsText(frame.time)},${frame.sent ? "sent" : "received"},` +
-      `0x${idText(frame)},${frame.extended},${frame.remote},` +
+      `${start},0x${idText(frame)},${frame.extended},${frame.remote},` +
       `${frame.length},${data}\n`
     );
   }
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob(lines, { type: "text/csv" }));
-  const now = new Date().toISOString().substring(0, 19).replaceAll(":", "-");
-  link.download = `can-log-${now}.csv`;
-  link.click();
-  // Not at once: the download reads it first
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  downloadCsv("can-log", lines);
+}
+
+const shownLoadSamples = () => paused?.load_samples ?? load_samples;
+
+/**
+ * Draw the bus load, if its graph is open
+ */
+function drawGraph() {
+  const open = $("#show-graph").checked;
+  $("#graph").hidden = !open;
+  if (open) {
+    const samples = shownLoadSamples();
+    const percent = samples.at(-1)?.percent;
+    $("#load").textContent = percent == null ? "–" : `${percent.toFixed(1)}%`;
+    graph.draw(samples);
+    $("#save-graph").disabled = samples.length === 0;
+  }
+}
+
+/**
+ * Download the points on the bus load graph as a CSV file. The times match the
+ * log's. A point without a load is a gap in the line.
+ */
+function saveGraph() {
+  const lines = ["time_s,bus_load_percent\n"];
+  for (const { time, percent } of shownLoadSamples()) {
+    lines.push(`${secondsText(time)},${percent?.toFixed(2) ?? ""}\n`);
+  }
+  downloadCsv("can-bus-load", lines);
+}
+
+/**
+ * Add the bus load since the last sample
+ *
+ * @param time - the current time
+ * @param seconds - time since the last sample
+ */
+function sampleLoad(time, seconds) {
+  if (state === "connected" || bus_bits > 0) {
+    // Frames arrive in bunches, so a full bus can seem to go a bit over 100%
+    const bits_per_second = CAN_BIT_RATES[$("#can-rate").value];
+    const percent = (bus_bits / seconds / bits_per_second) * 100;
+    load_samples.push({ time, percent: Math.min(percent, 100) });
+  } else if (load_samples.length > 0 && load_samples.at(-1).percent !== null) {
+    load_samples.push({ time, percent: null });
+  }
+  bus_bits = 0;
+  while (load_samples[0]?.time < time - GRAPH_DURATION) {
+    load_samples.shift();
+  }
+  if (!paused) {
+    drawGraph();
+  }
 }
 
 function measureRates() {
   let last_time = performance.now();
-  let last_end = log.end;
+  let last_total = frame_total;
   setInterval(() => {
     const now = performance.now();
     const seconds = (now - last_time) / 1000;
-    frames_per_second = (log.end - last_end) / seconds;
+    frames_per_second = (frame_total - last_total) / seconds;
     latest.measure(seconds);
+    sampleLoad(now, seconds);
     last_time = now;
-    last_end = log.end;
+    last_total = frame_total;
     requestDraw();
   }, 1000);
 }
@@ -664,26 +805,145 @@ async function sendFrame(frame) {
     onAccepted: () => addFrame(frame, true),
   });
   if (status === "refused") {
-    beep();
+    addError(status, frame);
     notify(`CanOpener refused the message with ID ${idText(frame)}.`);
   } else if (status === "no answer" && state === "connected") {
+    addError(status, frame);
     notify("The CanOpener didn't answer. The message may not have been sent.");
   }
 }
 
-// Each is { name, frame }, where `frame` is what encodeFrame() returns
-let saved_messages = storage.read("messages", []);
-
 /**
- * Save the form's message. It replaces a saved message with the same name, or
- * without a name, the same frame.
+ * @returns the number in a field's text
+ * @throws Error that tells the user what's wrong
  */
-function saveMessage() {
-  const frame = readForm();
-  if (!frame) {
+function parseWholeNumber(text, min, max) {
+  const number = Number(text);
+  if (text === "" || !Number.isInteger(number) || number < min || number > max) {
+    throw new Error(`Use ${min} to ${max}.`);
+  }
+  return number;
+}
+
+function startLoadTest() {
+  const percent = checkField("#test-percent", (text) =>
+    parseWholeNumber(text, 1, 100)
+  );
+  const id = checkField("#test-id", (text) => parseId(text, true));
+  const seconds = checkField("#test-seconds", (text) =>
+    parseWholeNumber(text, 1, 600)
+  );
+  if (percent === null || id === null || seconds === null) {
+    $("#load-test .is-invalid").focus();
     return;
   }
-  const message = { name: $("#name").value.trim(), frame: encodeFrame(frame) };
+
+  load_test = new LoadTest(slcan, {
+    id,
+    percent,
+    duration: seconds * 1000,
+    can_rate: CAN_BIT_RATES[$("#can-rate").value],
+    serial_rate: device.baudRate,
+    onSent: (frame) => addFrame(frame, true),
+    onStopped: (frame, status) => {
+      showTestRunning();
+      requestDraw();
+      if (frame) {
+        addError(status, frame);
+        notify(
+          status === "refused"
+            ? "The load test stopped. The CanOpener refused a message."
+            : "The load test stopped. The CanOpener stopped answering."
+        );
+      }
+    },
+  });
+  // To see the load
+  $("#show-graph").checked = true;
+  drawGraph();
+  load_test.start();
+  showTestRunning();
+}
+
+function showTestRunning() {
+  const button = $("#run-test");
+  button.textContent = load_test.running ? "Stop" : "Start";
+  button.classList.toggle("btn-danger", load_test.running);
+  button.classList.toggle("btn-primary", !load_test.running);
+  $("#load-test .fields").disabled = load_test.running;
+}
+
+// Each is { name, frame, period }, where `frame` is what encodeFrame() returns.
+// `period` is how often to repeat it in milliseconds, if the user chose that.
+let saved_messages = storage.read("messages", []);
+// The timer of each saved message that's repeating
+const repeats = new Map();
+
+const parsePeriod = (text) => parseWholeNumber(text, MIN_PERIOD, MAX_PERIOD);
+
+/**
+ * Send a saved message now, and then once every period
+ */
+function startRepeat(message) {
+  stopRepeat(message);
+  const frame = decodeFrame(message.frame);
+  const onAnswer = (status) => {
+    if (status === "accepted") {
+      addFrame(frame, true);
+    } else if (repeats.has(message)) {
+      stopRepeat(message);
+      showSavedMessages();
+      addError(status, frame);
+      const answer =
+        status === "refused" ? "refused it" : "stopped answering";
+      notify(
+        `Stopped repeating the message with ID ${idText(frame)}. The ` +
+        `CanOpener ${answer}.`
+      );
+    }
+  };
+  const send = () => {
+    // This can find that the CanOpener stopped answering, which stops the repeat
+    const unanswered = slcan.countUnanswered();
+    // This many of the longest messages fit in the CanOpener's 2 KB serial
+    // buffer. It's more than a load test uses, so that repeats go on during one.
+    if (repeats.has(message) && unanswered < 72) {
+      slcan.post([{ command: message.frame, onAnswer }]);
+    }
+  };
+  repeats.set(message, startTimer(send, message.period ?? DEFAULT_PERIOD));
+  send();
+}
+
+function stopRepeat(message) {
+  stopTimer(repeats.get(message));
+  repeats.delete(message);
+}
+
+function stopRepeats() {
+  if (repeats.size > 0) {
+    for (const message of [...repeats.keys()]) {
+      stopRepeat(message);
+    }
+    showSavedMessages();
+  }
+}
+
+function saveMessage() {
+  const frame = readForm();
+  if (frame) {
+    addMessage($("#name").value.trim(), frame);
+    storeMessages();
+  }
+}
+
+/**
+ * Add a message to the saved ones. It replaces a saved message with the same
+ * name, or without a name, the same frame. That one stops repeating, but keeps
+ * its period unless there's a new one.
+ */
+function addMessage(name, frame, period) {
+  const message = { name, frame: encodeFrame(frame), period };
   const index = saved_messages.findIndex((other) =>
     message.name
       ? other.name === message.name
@@ -692,14 +952,135 @@ function saveMessage() {
   if (index === -1) {
     saved_messages.push(message);
   } else {
+    stopRepeat(saved_messages[index]);
+    message.period ??= saved_messages[index].period;
     saved_messages[index] = message;
   }
+}
+
+function storeMessages() {
   storage.write("messages", saved_messages);
   showSavedMessages();
 }
 
+/**
+ * Download the saved messages as a CSV file, with the same columns as the log's
+ */
+function downloadMessages() {
+  const lines = ["name,id,extended,remote,length,data,repeat_ms\n"];
+  for (const message of saved_messages) {
+    const frame = decodeFrame(message.frame);
+    const data = frame.data.map((byte) => toHex(byte, 2)).join(" ");
+    lines.push(
+      `${toCsvField(message.name)},0x${idText(frame)},${frame.extended},` +
+      `${frame.remote},${frame.length},${data},${message.period ?? ""}\n`
+    );
+  }
+  downloadCsv("can-messages", lines);
+}
+
+/**
+ * @param {string} text - a CSV file with a message in each row. Only the
+ * columns `name` and `id` have to be there. `length` is for remote requests
+ * only: other messages have the length of their data.
+ * @returns an array of `{ name, frame, period }`
+ * @throws Error that tells the user what's wrong, and on which line
+ */
+function parseMessages(text) {
+  const parseFlag = (field, name) => {
+    // A spreadsheet changes true to TRUE
+    const value = field.toLowerCase();
+    if (value !== "" && value !== "true" && value !== "false") {
+      throw new Error(`"${name}" is "${field}". Use true or false.`);
+    }
+    return value === "true";
+  };
+
+  const rows = parseCsv(text);
+  if (rows.length === 0) {
+    throw new Error("It has no messages.");
+  }
+  if (!("name" in rows[0].fields && "id" in rows[0].fields)) {
+    throw new Error("Its first line must name the columns, such as: name,id,data");
+  }
+  return rows.map(({ line, fields }) => {
+    const { name, id, extended = "", remote = "", length = "", data = "" } = fields;
+    const { repeat_ms = "" } = fields;
+    try {
+      const frame = {
+        extended: parseFlag(extended, "extended"),
+        remote: parseFlag(remote, "remote"),
+      };
+      frame.id = parseId(id, frame.extended);
+      frame.data = frame.remote ? [] : parseBytes(data);
+      frame.length = frame.remote ? parseLength(length || "0") : frame.data.length;
+      const period = repeat_ms === "" ? undefined : parsePeriod(repeat_ms);
+      return { name, frame, period };
+    } catch (error) {
+      throw new Error(`Line ${line}: ${error.message}`);
+    }
+  });
+}
+
+/**
+ * Add a file's messages to the saved ones, or none of them if one is wrong
+ */
+async function loadMessages(file) {
+  let messages;
+  try {
+    messages = parseMessages(await file.text());
+  } catch (error) {
+    notify(`Couldn't load ${file.name}. ${error.message}`);
+    return;
+  }
+  for (const { name, frame, period } of messages) {
+    addMessage(name, frame, period);
+  }
+  storeMessages();
+  const count = messages.length;
+  notify(`Loaded ${count} ${count === 1 ? "message" : "messages"}.`, {
+    problem: false,
+  });
+}
+
+/**
+ * @returns the line under a saved message, which repeats it
+ */
+function makeRepeatControls(message, label) {
+  const controls = $("#repeat-template").content.cloneNode(true);
+  const repeat = controls.querySelector(".repeat");
+  repeat.checked = repeats.has(message);
+  repeat.disabled = state !== "connected";
+  repeat.setAttribute("aria-label", `Repeat ${label}`);
+  repeat.addEventListener("change", () =>
+    repeat.checked ? startRepeat(message) : stopRepeat(message)
+  );
+
+  const period = controls.querySelector(".period");
+  const problem = controls.querySelector(".invalid-feedback");
+  period.value = message.period ?? DEFAULT_PERIOD;
+  period.setAttribute("aria-label", `Milliseconds between repeats of ${label}`);
+  period.addEventListener("change", () => {
+    try {
+      message.period = parsePeriod(period.value);
+      period.classList.remove("is-invalid");
+    } catch (error) {
+      problem.textContent = `${error.message} It's still ` +
+        `${message.period ?? DEFAULT_PERIOD}.`;
+      period.classList.add("is-invalid");
+      return;
+    }
+    storage.write("messages", saved_messages);
+    if (repeats.has(message)) {
+      startRepeat(message);
+    }
+  });
+  return controls;
+}
+
 function showSavedMessages() {
   $("#saved-empty").hidden = saved_messages.length > 0;
+  $("#download-messages").disabled = saved_messages.length === 0;
   $("#saved").replaceChildren(
     ...saved_messages.map((message) => {
       const frame = decodeFrame(message.frame);
@@ -731,14 +1112,14 @@ function showSavedMessages() {
       remove.setAttribute("aria-label", `Delete ${label}`);
       remove.addEventListener("click", () => {
         if (confirm(`Delete "${label}"?`)) {
+          stopRepeat(message);
           saved_messages = saved_messages.filter((other) => other !== message);
-          storage.write("messages", saved_messages);
-          showSavedMessages();
+          storeMessages();
         }
       });
 
       const item = document.createElement("li");
-      item.append(send, text, remove);
+      item.append(send, text, remove, makeRepeatControls(message, label));
       return item;
     })
   );
@@ -755,9 +1136,17 @@ function restoreSettings() {
     field.value = storage.read(key, field.value);
     field.addEventListener("change", () => storage.write(key, field.value));
   }
-  const mute = $("#mute");
-  mute.checked = storage.read("mute", false);
-  mute.addEventListener("change", () => storage.write("mute", mute.checked));
+  const beep_switch = $("#beep");
+  beep_switch.checked = storage.read("beep", false);
+  beep_switch.addEventListener("change", () =>
+    storage.write("beep", beep_switch.checked)
+  );
+  const show_graph = $("#show-graph");
+  show_graph.checked = storage.read("graph", false);
+  show_graph.addEventListener("change", () => {
+    storage.write("graph", show_graph.checked);
+    drawGraph();
+  });
 
   const showCustomRate = () => {
     $("#custom-rate").hidden = $("#serial-rate").value !== "custom";
@@ -772,6 +1161,7 @@ function start() {
   showDataOrLength();
   showSavedMessages();
   setState("disconnected");
+  drawGraph();
   measureRates();
 
   // SerialDevice disconnects by itself when reading fails
@@ -805,6 +1195,7 @@ function start() {
   $("#pause").addEventListener("click", togglePause);
   $("#clear").addEventListener("click", clearTraffic);
   $("#save").addEventListener("click", saveTraffic);
+  $("#save-graph").addEventListener("click", saveGraph);
   $("#latest").addEventListener("click", () => {
     log_view.restart();
     requestDraw();
@@ -821,7 +1212,27 @@ function start() {
       sendFrame(frame);
     }
   });
+  $("#show-load-test").addEventListener("change", (event) => {
+    $("#load-test").hidden = !event.target.checked;
+    // Its Stop button is gone too
+    load_test?.stop();
+  });
+  $("#load-test").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (load_test?.running) {
+      load_test.stop();
+    } else if (state === "connected") {
+      startLoadTest();
+    }
+  });
   $("#save-message").addEventListener("click", saveMessage);
+  $("#download-messages").addEventListener("click", downloadMessages);
+  $("#load-messages").addEventListener("click", () => $("#messages-file").click());
+  $("#messages-file").addEventListener("change", async (event) => {
+    await loadMessages(event.target.files[0]);
+    // So that choosing the same file again loads it again
+    event.target.value = "";
+  });
   $("#remote").addEventListener("change", showDataOrLength);
   // Check a field as the user types, once it has something in it
   const checkId = () => {

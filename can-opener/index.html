@@ -20,6 +20,7 @@
   <header class="top-bar text-bg-dark">
     <h1>CanOpener</h1>
     <div id="status" role="status">Not connected</div>
+    <button type="button" class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#help">Help</button>
     <button type="button" class="btn btn-outline-light" data-bs-toggle="offcanvas" data-bs-target="#settings"
       aria-controls="settings">Settings</button>
     <button type="button" class="btn btn-success" id="connect">Connect</button>
@@ -34,10 +35,49 @@
           <input type="radio" class="btn-check" name="view" id="view-ids" value="ids" autocomplete="off" />
           <label class="btn btn-outline-primary btn-sm" for="view-ids">By ID</label>
         </div>
+        <input type="checkbox" class="btn-check" id="show-graph" autocomplete="off" />
+        <label class="btn btn-outline-primary btn-sm" for="show-graph">Graph</label>
+        <input type="checkbox" class="btn-check" id="show-load-test" autocomplete="off" />
+        <label class="btn btn-outline-primary btn-sm" for="show-load-test">Load test</label>
         <button type="button" class="btn btn-outline-primary btn-sm" id="pause">Pause</button>
         <button type="button" class="btn btn-outline-primary btn-sm" id="clear">Clear</button>
         <button type="button" class="btn btn-outline-primary btn-sm" id="save" disabled>Save as CSV</button>
-        <div id="counter">0 frames</div>
+        <div id="counter"><span id="error-count"></span> <span id="frame-count"></span></div>
+      </div>
+      <form id="load-test" novalidate autocomplete="off" hidden>
+        <p><b>Keeps the bus busy to see how your devices cope.</b> Other messages can be late or lost, so don't use it
+          where that could move or damage something.</p>
+        <fieldset class="fields">
+          <div>
+            <label class="form-label mb-1" for="test-percent">Bus load (%)</label>
+            <input class="form-control form-control-sm" type="number" id="test-percent" min="1" max="100" value="50"
+              aria-describedby="test-percent-error" />
+            <div class="invalid-feedback" id="test-percent-error"></div>
+          </div>
+          <div>
+            <label class="form-label mb-1" for="test-id">ID (hex)</label>
+            <input class="form-control form-control-sm hex" type="text" id="test-id" value="7FF" spellcheck="false"
+              aria-describedby="test-id-error" />
+            <div class="invalid-feedback" id="test-id-error"></div>
+          </div>
+          <div>
+            <label class="form-label mb-1" for="test-seconds">Stop after (s)</label>
+            <input class="form-control form-control-sm" type="number" id="test-seconds" min="1" max="600" value="10"
+              aria-describedby="test-seconds-error" />
+            <div class="invalid-feedback" id="test-seconds-error"></div>
+          </div>
+        </fieldset>
+        <div class="run">
+          <button type="submit" class="btn btn-primary btn-sm" id="run-test" disabled>Start</button>
+          <span id="test-result" role="status"></span>
+        </div>
+      </form>
+      <div id="graph" hidden>
+        <div class="graph-header">
+          <h2>Bus load: <span id="load"></span></h2>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="save-graph">Save graph data</button>
+        </div>
+        <div class="canvas-area"><canvas role="img" aria-label="Bus load over time"></canvas></div>
       </div>
       <div class="rows-area">
         <div class="rows" id="log" role="table" aria-label="All frames, oldest first" tabindex="0"></div>
@@ -86,9 +126,23 @@
         </div>
       </form>
 
-      <h2>Saved messages</h2>
-      <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again.</p>
+      <div class="saved-header">
+        <h2>Saved messages</h2>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="load-messages">Load CSV</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="download-messages">Save CSV</button>
+        <input type="file" accept=".csv,text/csv" id="messages-file" hidden />
+      </div>
+      <p class="text-secondary small" id="saved-empty">Messages you save stay in this browser, ready to send again. Save
+        them as a file to share them.</p>
       <ul id="saved"></ul>
+      <template id="repeat-template">
+        <div class="repeat-line">
+          <label class="form-check form-switch">
+            <input class="form-check-input repeat" type="checkbox" role="switch" />Repeat every</label>
+          <input class="form-control form-control-sm period" type="number" min="5" max="60000" /> ms
+          <div class="invalid-feedback"></div>
+        </div>
+      </template>
     </div>
   </main>
 
@@ -134,10 +188,10 @@
 
       <h3 class="mt-4">Sound</h3>
       <div class="form-check form-switch mb-1">
-        <input class="form-check-input" type="checkbox" role="switch" id="mute" />
-        <label class="form-check-label" for="mute">Mute</label>
+        <input class="form-check-input" type="checkbox" role="switch" id="beep" />
+        <label class="form-check-label" for="beep">Beep on errors</label>
       </div>
-      <p class="form-text">The page beeps when the CanOpener refuses a command.</p>
+      <p class="form-text">For example, when the CanOpener refuses a message.</p>
 
       <h3 class="mt-4">Firmware</h3>
       <p class="mb-2" id="firmware-version">Connect a CanOpener to see its version.</p>
@@ -145,6 +199,93 @@
       <div class="progress mt-3" id="install-progress" role="progressbar" aria-label="Firmware installation"
         aria-valuemin="0" aria-valuemax="100" hidden>
         <div class="progress-bar bg-success"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" tabindex="-1" id="help" aria-labelledby="help-title">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="help-title">How to use this page</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <h3>Get started</h3>
+          <ol>
+            <li>Wire the CanOpener's CANH and CANL to the bus, and plug it into this computer.</li>
+            <li>In Settings, pick the bus's CAN bit rate. Every device on the bus has to use the same one.</li>
+            <li>Click Connect and pick the CanOpener's serial port. Messages on the bus appear as they arrive.</li>
+          </ol>
+
+          <h3>Watch traffic</h3>
+          <ul>
+            <li><b>Log</b> lists every message, oldest first. Scroll up to stop following new ones.</li>
+            <li><b>By ID</b> has one row for each ID, with its latest data and how often it arrives.</li>
+            <li>A <b>red row</b> in the log is an error, such as a message that the CanOpener refused. The number of
+              errors is above the log.</li>
+            <li><b>Graph</b> shows how much of the bus's time is in use, over the last 10 minutes. It counts the messages
+              that this page receives and sends. <b>Save graph data</b> downloads its points as a CSV file, to open in a
+              spreadsheet.</li>
+            <li><b>Pause</b> holds the view still. Messages are still recorded.</li>
+            <li><b>Save as CSV</b> downloads the log, which keeps the last 500,000 messages.</li>
+          </ul>
+
+          <h3>Send messages</h3>
+          <ul>
+            <li>IDs and data are in hex. Data can be written as <code>11 22 33</code> or <code>112233</code>.</li>
+            <li>Turn on <b>Extended ID</b> for a 29-bit ID, even if the ID is small.</li>
+            <li>A <b>remote request</b> asks another device for data, so it has a length but no data.</li>
+            <li><b>Sent</b> in the log means that the CanOpener accepted the message. If no other device on the bus
+              acknowledges it, the CanOpener drops it without an error.</li>
+          </ul>
+
+          <h3>Repeat messages</h3>
+          <p>Turn on <b>Repeat</b> under a saved message to send it over and over, for example to a motor that stops
+            without regular commands. It stops when you turn it off, change or delete the message, or disconnect. Keep this
+            page visible: a hidden tab may send only 15 to 20 times a second, or less.</p>
+
+          <h3>Test a busy bus</h3>
+          <p><b>Load test</b> sends messages with one ID until the bus is as busy as you choose. The data starts with a
+            4-byte counter, so a receiver can tell whether it missed any.</p>
+          <ul>
+            <li>7FF is the lowest priority of the standard IDs, so other messages go first. Don't pick an ID that one of
+              your devices reacts to.</li>
+            <li>A CanOpener can send about 6,000 messages a second. That's about 70% of a 1 Mbit/s bus, so use a slower bit
+              rate to fill the bus completely.</li>
+            <li>This page only knows what the CanOpener accepted. To see what reached the bus, watch it with a second
+              CanOpener.</li>
+          </ul>
+
+          <h3>Save and share messages</h3>
+          <p><b>Save message</b> keeps a message in this browser. Click a saved one to edit it. To share your messages,
+            save them as a CSV file, which another person can load. You can also write one yourself:</p>
+          <pre>name,id,extended,remote,length,data
+Motor on,141,false,false,,88 00 00 00 00 00 00 00
+Read status,18FF0CAD,true,false,,9A
+Ask for 4 bytes,200,false,true,4,</pre>
+          <p>Only <code>name</code> and <code>id</code> have to be there. <code>length</code> is for remote requests
+            only. A <code>repeat_ms</code> column can say how often to repeat a message, but loading it doesn't start
+            that. A loaded message replaces a saved one with the same name.</p>
+
+          <h3>If something's wrong</h3>
+          <dl>
+            <dt>Connected, but no messages appear</dt>
+            <dd>Check that the CAN bit rate matches the bus, that CANH and CANL aren't swapped, and that the bus has a
+              120 Ω resistor at each end.</dd>
+            <dt>Messages are sent, but nothing reacts</dt>
+            <dd>Check the wiring and bit rate as above. Then disconnect and connect again: after too many errors, the
+              CanOpener stays off the bus until you do.</dd>
+            <dt>The CanOpener doesn't answer</dt>
+            <dd>Set the serial baud rate in Settings to Auto and connect again. If that doesn't help, install the
+              firmware from Settings.</dd>
+            <dt>The serial port doesn't open</dt>
+            <dd>Close other tabs and programs that use it.</dd>
+          </dl>
+
+          <p class="mb-0">Still stuck? <a href="https://github.com/libhal/web-tools/issues" target="_blank"
+              rel="noopener">Report a problem</a>.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -160,10 +301,15 @@
   </div>
 
   <script src="../third_party/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../third_party/chart.js"></script>
   <!-- Shared with the older page in can/ -->
   <script src="../can/serial.js"></script>
   <script src="../can/stm.js"></script>
   <script src="slcan.js"></script>
+  <script src="csv.js"></script>
+  <script src="graph.js"></script>
+  <script src="timers.js"></script>
+  <script src="load-test.js"></script>
   <script src="traffic.js"></script>
   <script src="page.js"></script>
 </body>

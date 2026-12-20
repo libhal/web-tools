@@ -86,6 +86,64 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+#load-test {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+#load-test p {
+  margin-bottom: 0.5rem;
+}
+
+#load-test .fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+#load-test .fields > div {
+  width: 9rem;
+}
+
+#load-test .run {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#graph {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.graph-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+#graph h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-area {
+  position: relative;
+  height: 10rem;
+}
+
+#error-count {
+  margin-right: 0.75rem;
+  color: #b02a37;
+  font-weight: 600;
+}
+
 .rows-area {
   position: relative;
   flex: 1;
@@ -112,7 +170,8 @@ main {
 }
 
 #side h2,
-#settings h3 {
+#settings h3,
+#help h3 {
   font-size: 1rem;
   font-weight: 600;
 }
@@ -158,11 +217,28 @@ main {
   background: var(--sent);
 }
 
+.rows-row.error {
+  background: #f8d7da;
+  color: #842029;
+}
+
 .number {
   text-align: right;
 }
 
 /* Saved messages */
+
+.saved-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+#side .saved-header h2 {
+  flex: 1;
+  margin: 0;
+}
 
 #saved {
   list-style: none;
@@ -172,6 +248,7 @@ main {
 
 #saved li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0;
@@ -192,6 +269,23 @@ main {
   text-decoration: underline;
 }
 
+.repeat-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.repeat-line .form-check {
+  margin: 0;
+}
+
+.repeat-line .period {
+  width: 5.5rem;
+}
+
 .frame-text {
   display: block;
   font-family: var(--bs-font-monospace);
@@ -199,13 +293,18 @@ main {
   color: var(--muted);
 }
 
-#side .hex {
+.form-control.hex {
   font-family: var(--bs-font-monospace);
 }
 
 #side .form-control::placeholder {
   color: #767f89;
   font-style: italic;
+}
+
+#help pre {
+  padding: 0.75rem;
+  background: #eef0f2;
 }
 
 /* One column on a narrow screen */
@@ -217,6 +316,10 @@ main {
 
   .top-bar {
     flex-wrap: wrap;
+  }
+
+  .top-bar .btn {
+    padding-inline: 0.5rem;
   }
 
   #status {
